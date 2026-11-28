@@ -19,7 +19,7 @@ Create a release executable and an unsigned installer:
 npm run release:windows
 ```
 
-The installer and checksum are staged in `.release/0.1.5/windows/`; the original installer remains in `src-tauri/target/release/bundle/nsis/`. It provisions WebView2 if necessary; a runtime download is separate from the installer size. See [release instructions](docs/releasing.md) for GitHub Actions, local builds on every platform, signing, and creating a draft release.
+The installer and checksum are staged in `.release/0.1.6/windows/`; the original installer remains in `src-tauri/target/release/bundle/nsis/`. It provisions WebView2 if necessary; a runtime download is separate from the installer size. See [release instructions](docs/releasing.md) for GitHub Actions, local builds on every platform, signing, and creating a draft release.
 
 `npm run dev` alone opens the interface in a browser, which deliberately has no access to desktop data. Use the Tauri command for the working application.
 
@@ -75,7 +75,7 @@ macOS public builds require signing/notarization. Full platform support remains 
 
 Interface text uses locally bundled Geist variable fonts, supplied by `@fontsource-variable/geist`. No font service is contacted at runtime. The included SIL Open Font License is distributed in `public/licenses/geist-OFL.txt`.
 
-Settings includes System, Light, and Dark appearance modes. Changes apply immediately and are saved locally. System follows the desktop appearance, including changes while Kopler is open; existing installations start in System mode.
+Settings includes System, Light, Dark, and Time of day appearance modes. Changes apply immediately and are saved locally. System follows the desktop appearance; Time of day uses light from 07:00 to 19:00 and dark otherwise, based on your computer's local time. Both the main window and image viewer switch automatically and recheck when you return after sleep. Existing installations start in System mode.
 
 ```powershell
 npm run build

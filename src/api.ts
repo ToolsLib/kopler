@@ -29,6 +29,7 @@ export const api = {
   copyText: (id: string, body?: string) => invoke<void>('copy_item_text', { id, body }),
   shortcut: (shortcut: string) => invoke<void>('set_shortcut', { shortcut }),
   theme: (theme: Theme) => invoke<void>('set_theme', { theme }),
+  refreshAppearance: () => invoke<void>('refresh_appearance'),
   autoUpdateCheck: (enabled: boolean) => invoke<void>('set_auto_update_check', { enabled }),
   checkUpdate: () => invoke<AvailableUpdate | null>('check_update'),
   installUpdate: () => invoke<void>('install_update'),

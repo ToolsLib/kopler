@@ -123,7 +123,7 @@ Copying does not complete a task. Completion is reversible. The app does not sim
 - Ctrl+F or Command+F reveals and focuses search. Arrow keys move list selection when focus is in the list; Enter edits the selected item.
 - Ctrl+C or Command+C copies the selected item's body when focus is in the list. Inside text fields, normal text-copy behavior applies.
 - All core actions work without a mouse. Controls have accessible names and visible focus states.
-- Offer System, Light, and Dark appearance in Settings, defaulting to System and persisting changes immediately. System follows live desktop appearance changes. Use readable contrast and reduced-motion preferences, and keep the interface usable with display scaling and long text.
+- Offer System, Light, Dark, and Time of day appearance in Settings, defaulting to System and persisting changes immediately. System follows live desktop appearance changes. Time of day uses light from 07:00 to 19:00 and dark otherwise, based on local time, including in the image viewer. Use readable contrast and reduced-motion preferences, and keep the interface usable with display scaling and long text.
 
 ### Shortcut settings
 

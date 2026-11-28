@@ -1,6 +1,6 @@
 export type Kind = 'note' | 'task';
 export type Filter = 'active' | 'completed' | 'all';
-export type Theme = 'system' | 'light' | 'dark';
+export type Theme = 'system' | 'light' | 'dark' | 'time';
 export interface WindowState { maximized: boolean; focused: boolean }
 export type WindowControl = 'minimize' | 'toggle-maximize';
 export interface ImageRef { id: string; width: number; height: number }

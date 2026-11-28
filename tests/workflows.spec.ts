@@ -461,6 +461,37 @@ test('appearance follows the system or persists an explicit override', async ({ 
   await expect(root).toHaveAttribute('data-theme', 'light');
 });
 
+test('time-of-day appearance follows local hours, survives restart, and respects manual overrides', async ({ page }) => {
+  await page.setViewportSize({width:360,height:420});
+  const morning = await page.evaluate(() => new Date(2026, 10, 28, 6, 59).getTime());
+  await page.clock.install({time:morning});
+  await page.emulateMedia({colorScheme:'light'});
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('button', {name:'Time of day',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.getByText('Light from 07:00 to 19:00, dark the rest of the day. Uses your local time.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.clock.fastForward(60_000);
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await page.emulateMedia({colorScheme:'dark'});
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await page.clock.fastForward(12 * 60 * 60 * 1000);
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await page.reload();
+  await expect(page.getByLabel('Capture text')).toBeVisible();
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await expect(page.getByRole('button', {name:'Time of day',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  // Re-evaluate immediately when returning after sleep or a clock change.
+  await page.clock.setSystemTime(morning + 2 * 60 * 60 * 1000);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+  await page.getByRole('button', {name:'Dark',exact:true}).click();
+  await page.clock.fastForward(60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+});
+
 test('a failed appearance save keeps the applied mode and permits retry', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

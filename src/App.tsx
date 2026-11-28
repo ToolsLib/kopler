@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, ChevronRight, Clipboard, Copy, FileText, FolderOpen, Inbox, Keyboard, LoaderCircle, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import { api, desktop } from './api';
+import { useAppearance } from './appearance';
 import { Dialog } from './components/Dialog';
 import { SpaceTabs, spaceTabId } from './components/SpaceTabs';
 import { ImagePreview } from './components/ImagePreview';
@@ -45,6 +46,7 @@ export function App() {
   const [activeShortcut, setActiveShortcut] = useState('');
   const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>('system');
+  useAppearance(theme);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(true);
   const updates = useUpdates(!!initial, autoUpdateCheck, busy);
   const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
@@ -119,14 +121,6 @@ export function App() {
       .finally(() => { void Promise.all([actionListener, focusListener]).then(() => api.ready()).catch(error => setFatal(message(error))); });
     return () => { alive = false; void actionListener.then(stop => stop()); void focusListener.then(stop => stop()); };
   }, []);
-
-  useEffect(() => {
-    const system = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'dark' : 'light') : theme; };
-    apply();
-    system.addEventListener('change', apply);
-    return () => system.removeEventListener('change', apply);
-  }, [theme]);
 
   useEffect(() => {
     if (!initial) return;
@@ -438,7 +432,9 @@ export function App() {
     {!modal && notification}
 
     {modal?.type === 'settings' && <Dialog title="Your space, your settings" description="Everything stays on this device. No account, sync, or tracking." onClose={() => setModal(null)} busy={busy} notice={notification}>
-      <fieldset className="appearance-setting" disabled={busy}><legend className="field-label">Appearance</legend><div className="appearance-options">{(['system', 'light', 'dark'] as Theme[]).map(value => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { void act(async () => { await api.theme(value); setTheme(value); }); }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark'}</button>)}</div></fieldset>
+      <fieldset className="appearance-setting" disabled={busy}><legend className="field-label">Appearance</legend><div className="appearance-options">{(['system', 'light', 'dark', 'time'] as Theme[]).map(value => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { void act(async () => { await api.theme(value); setTheme(value); }); }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : value === 'dark' ? 'Dark' : 'Time of day'}</button>)}</div>
+        {theme === 'time' && <p className="field-help">Light from 07:00 to 19:00, dark the rest of the day. Uses your local time.</p>}
+      </fieldset>
       <form onSubmit={event => { event.preventDefault(); void act(async () => { await api.shortcut(shortcut); setActiveShortcut(shortcut.trim()); setShortcutError(null); setToast({ text: 'Shortcut updated' }); }); }}>
         <label className="field-label" htmlFor="shortcut">Global shortcut</label><div className="input-with-button"><input id="shortcut" value={shortcut} onChange={event => setShortcut(event.target.value)} disabled={busy || initial.wayland} spellCheck={false} /><button className="primary" disabled={busy || initial.wayland}>Apply</button></div>
         <p className="field-help">{shortcutError ?? 'Open from anywhere. If a shortcut is in use, your previous binding stays active.'}</p>

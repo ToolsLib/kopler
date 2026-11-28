@@ -250,6 +250,31 @@ test('mixed clipboard paste keeps both text and image at the text selection', as
   await expect(page.getByLabel('Capture text')).toHaveValue('Before caption! after');
 });
 
+test('time-of-day appearance also switches the separate image viewer', async ({page}) => {
+  await pasteImage(page);
+  await page.getByRole('button', {name:'Save item',exact:true}).click();
+  const morning = await page.evaluate(() => new Date(2026, 10, 28, 6, 59).getTime());
+  await page.clock.install({time:morning});
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('button', {name:'Time of day',exact:true}).click();
+  await page.getByRole('button', {name:'Close dialog',exact:true}).click();
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('button', {name:'Open image 1',exact:true}).click();
+  const viewer = await opened;
+  await expect(viewer.getByAltText('Attached image')).toBeVisible();
+  await viewer.clock.install({time:morning});
+  await viewer.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(viewer.locator('html')).toHaveAttribute('data-theme','dark');
+  await viewer.clock.fastForward(60_000);
+  await expect(viewer.locator('html')).toHaveAttribute('data-theme','light');
+  await viewer.clock.fastForward(12 * 60 * 60 * 1000);
+  await expect(viewer.locator('html')).toHaveAttribute('data-theme','dark');
+  await viewer.evaluate(() => (window as any).testNative.emit('appearance-changed','light'));
+  await viewer.clock.fastForward(60_000);
+  await expect(viewer.locator('html')).toHaveAttribute('data-theme','light');
+  await viewer.getByRole('button', {name:'Close window',exact:true}).click();
+});
+
 test('a large image fits a resized viewer and supports keyboard zoom and panning', async ({page}) => {
   await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 2400; canvas.height = 1600;

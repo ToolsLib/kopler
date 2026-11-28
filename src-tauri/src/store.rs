@@ -168,6 +168,7 @@ pub enum ThemePreference {
     System,
     Light,
     Dark,
+    Time,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1015,6 +1016,7 @@ mod tests {
             ThemePreference::Dark,
             ThemePreference::Light,
             ThemePreference::System,
+            ThemePreference::Time,
         ] {
             let mut preferences = db.preferences().unwrap();
             preferences.theme = theme;

@@ -41,6 +41,7 @@ export async function desktopMock(page: Page) {
         }
         if (command === 'close_image_viewer') { window.close(); return; }
         if (command === 'open_external_url') { w.testNative.openedUrl = args.url; return; }
+        if (command === 'refresh_appearance') return;
         if (command === 'check_update') {
           w.testNative.updateChecks = (w.testNative.updateChecks ?? 0) + 1;
           if (w.testNative.failUpdateCheck) throw 'Network unavailable';

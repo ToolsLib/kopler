@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, Maximize, Minus, Plus } from 'lucide-react';
 import { api } from './api';
+import { useAppearance } from './appearance';
 import { TitleBar } from './components/TitleBar';
 import type { ImageRef, Theme } from './types';
 
@@ -9,6 +10,7 @@ export function ImageViewer({ imageId }: { imageId: string }) {
   const [image, setImage] = useState<ImageRef | null>(null);
   const [source, setSource] = useState('');
   const [theme, setTheme] = useState<Theme>('system');
+  useAppearance(theme);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -36,12 +38,6 @@ export function ImageViewer({ imageId }: { imageId: string }) {
     void stop.catch(report);
     return () => { alive = false; void stop.then(stop => stop()).catch(() => {}); };
   }, [imageId, report]);
-  useEffect(() => {
-    const system = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? system.matches ? 'dark' : 'light' : theme; };
-    apply(); system.addEventListener('change', apply);
-    return () => system.removeEventListener('change', apply);
-  }, [theme]);
   useEffect(() => {
     const element = pane.current!;
     const observer = new ResizeObserver(() => setSize({ width: element.clientWidth, height: element.clientHeight }));

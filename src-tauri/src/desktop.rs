@@ -2,6 +2,7 @@ use crate::images::{self, ImageRef};
 use crate::store::{
     self, Bootstrap, Draft, Export, ImportReport, Item, ItemInput, Page, Project, Query, Store,
 };
+use chrono::{Local, Timelike};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{Read, Write},
@@ -69,6 +70,11 @@ fn native_theme(theme: store::ThemePreference) -> Option<tauri::Theme> {
         store::ThemePreference::System => None,
         store::ThemePreference::Light => Some(tauri::Theme::Light),
         store::ThemePreference::Dark => Some(tauri::Theme::Dark),
+        store::ThemePreference::Time => Some(if (7..19).contains(&Local::now().hour()) {
+            tauri::Theme::Light
+        } else {
+            tauri::Theme::Dark
+        }),
     }
 }
 
@@ -387,6 +393,13 @@ async fn copy_item_text(app: AppHandle, id: String, body: Option<String>) -> sto
             .map_err(|_| "Could not copy text. Try again.".into())
     })
     .await
+}
+
+#[tauri::command]
+async fn refresh_appearance(app: AppHandle) -> store::Result<()> {
+    let theme = database(app.clone(), |db| Ok(db.preferences()?.theme)).await?;
+    app.set_theme(native_theme(theme));
+    Ok(())
 }
 
 #[tauri::command]
@@ -842,7 +855,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,export_data,import_data,open_data_directory,ready,window_state,window_control,finish_window_action])
+        .invoke_handler(tauri::generate_handler![crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,open_data_directory,ready,window_state,window_control,finish_window_action])
         .build(tauri::generate_context!())
         .expect("Could not initialize the desktop application");
     application.run(|app, event| {
