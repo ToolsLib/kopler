@@ -175,7 +175,7 @@ Use a release build on a documented Windows 11 machine with at least four logica
 
 Collect corresponding macOS and Linux results before their release. Their memory metrics must be named explicitly and should not be treated as directly equivalent to Windows private working set. The first measured builds establish platform-specific budgets for review.
 
-No clipboard polling or periodic database refreshes while idle. Opening and using notes requires no network connection. Starting in 0.1.2, enabled update checks contact public GitHub Releases after startup and every six hours; users can disable them. Update downloads run only after the user chooses installation.
+No clipboard polling or periodic database refreshes while idle. Opening and using notes requires no network connection. Starting in 0.1.2, enabled update checks contact public GitHub Releases as soon as the app is ready at startup and every six hours; users can disable them. Update downloads run only after the user chooses installation.
 
 ## Privacy and application boundaries
 

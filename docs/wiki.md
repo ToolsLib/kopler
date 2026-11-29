@@ -163,7 +163,7 @@ Kopler stores its content locally and requires no account. It has no cloud synch
 
 Capturing, editing, and searching work offline.
 
-When automatic update checks are enabled, Kopler checks GitHub after startup and every six hours. Disable automatic checks in Settings if you prefer.
+When automatic update checks are enabled, Kopler checks GitHub as soon as the app is ready at startup and every six hours. If an update is found, a small dialog offers **Update now** or **Not now**. Postponing keeps the update available in Settings without repeating the prompt for that version during the session. Package-managed builds offer **Download update** instead. Disable automatic checks in Settings if you prefer.
 
 To update manually, choose **Settings → Check for updates → Install and restart**. Kopler saves pending work and verifies the update package and its signed version before installation.
 

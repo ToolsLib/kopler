@@ -15,16 +15,29 @@ test('manual checks report the actual app version, up-to-date state, and retry a
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('automatic checks notify without taking capture focus, and the opt-out persists', async ({page}) => {
+test('startup offers Update now or Not now, respects dismissal, and the opt-out persists', async ({page}) => {
+  await page.setViewportSize({width:360,height:420});
+  await page.evaluate(() => { localStorage.setItem('test-available-update', JSON.stringify({version:'0.1.3',notes:'Next release'})); });
   await page.clock.install();
   await page.reload(); await expect(page.getByLabel('Capture text')).toBeVisible();
-  await page.evaluate(() => { (window as any).testNative.availableUpdate = {version:'0.1.3',notes:'Next release'}; });
+  // The startup request must run without advancing the clock past a delay.
+  await expect.poll(() => page.evaluate(() => (window as any).testNative.updateChecks ?? 0)).toBe(1);
+  await expect(page.getByRole('dialog', {name:'Update available',exact:true})).toContainText('Kopler 0.1.3');
+  await expect(page.getByRole('button', {name:'Not now',exact:true})).toBeFocused();
+  await expect(page.getByRole('button', {name:'Update now',exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', {name:'Not now',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('Capture text').fill('Keep working');
-  await page.clock.fastForward(11_000);
   await expect(page.getByRole('button', {name:'Update available',exact:true})).toBeVisible();
   await expect(page.getByLabel('Capture text')).toBeFocused();
   await expect.poll(() => page.evaluate(() => (window as any).testNative.installRequests ?? 0)).toBe(0);
+  await page.clock.fastForward(6 * 60 * 60 * 1000);
+  await expect.poll(() => page.evaluate(() => (window as any).testNative.updateChecks ?? 0)).toBe(2);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Capture text')).toHaveValue('Keep working');
   await page.getByRole('button', {name:'Update available',exact:true}).click();
+  expect(await page.evaluate(() => (window as any).testNative.updateChecks)).toBe(2);
   await page.getByRole('checkbox', {name:'Check for updates automatically'}).uncheck();
   await expect(page.getByRole('checkbox', {name:'Check for updates automatically'})).not.toBeChecked();
   await page.reload(); await expect(page.getByLabel('Capture text')).toBeVisible();
@@ -35,17 +48,16 @@ test('automatic checks notify without taking capture focus, and the opt-out pers
 });
 
 test('install waits for pending writes and a failed save prevents the installer from running', async ({page}) => {
-  await page.evaluate(() => { (window as any).testNative.availableUpdate = {version:'0.1.3',notes:'Next release'}; });
-  await page.getByRole('button', {name:'Settings',exact:true}).click();
-  await page.getByRole('button', {name:'Check for updates',exact:true}).click();
-  await expect(page.getByRole('button', {name:'Install and restart',exact:true})).toBeVisible();
-  // Simulate a late input event while the settings dialog is already open.
+  await page.evaluate(() => { localStorage.setItem('test-available-update', JSON.stringify({version:'0.1.3',notes:'Next release'})); });
+  await page.reload();
+  await expect(page.getByRole('dialog', {name:'Update available',exact:true})).toBeVisible();
+  // Simulate a last pending input event before accepting the prompt.
   await page.getByLabel('Capture text').evaluate(element => {
     (window as any).testNative.failSave = true;
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(element,'A draft that must survive');
     element.dispatchEvent(new Event('input',{bubbles:true}));
   });
-  await page.getByRole('button', {name:'Install and restart',exact:true}).click();
+  await page.getByRole('button', {name:'Update now',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Storage is full');
   expect(await page.evaluate(() => (window as any).testNative.installRequests ?? 0)).toBe(0);
   await page.evaluate(() => { (window as any).testNative.failSave = false; });
@@ -74,9 +86,30 @@ test('package-managed builds offer the release download instead of self-installa
     localStorage.setItem('test-available-update',JSON.stringify({version:'0.1.3',notes:'Next release'}));
   });
   await page.reload(); await expect(page.getByLabel('Capture text')).toBeVisible();
-  await page.getByRole('button', {name:'Settings',exact:true}).click();
-  await page.getByRole('button', {name:'Check for updates',exact:true}).click();
-  await expect(page.getByRole('button', {name:'Install and restart',exact:true})).toHaveCount(0);
-  await page.getByRole('button', {name:'Download update',exact:true}).click();
+  const prompt = page.getByRole('dialog', {name:'Update available',exact:true});
+  await expect(prompt).toBeVisible();
+  await expect(prompt.getByRole('button', {name:'Update now',exact:true})).toHaveCount(0);
+  await prompt.getByRole('button', {name:'Download update',exact:true}).click();
   await expect.poll(() => page.evaluate(() => (window as any).testNative.openedUrl)).toBe('https://github.com/ToolsLib/kopler/releases/tag/v0.1.3');
+  expect(await page.evaluate(() => (window as any).testNative.installRequests ?? 0)).toBe(0);
+});
+
+test('a new version prompts again after other dialogs close, and Escape postpones it', async ({page}) => {
+  await page.evaluate(() => { localStorage.setItem('test-available-update', JSON.stringify({version:'0.1.3',notes:'Next release'})); });
+  await page.clock.install();
+  await page.reload();
+  await page.getByRole('button', {name:'Not now',exact:true}).click();
+  await page.getByRole('button', {name:'New project',exact:true}).click();
+  await page.evaluate(() => { (window as any).testNative.availableUpdate = {version:'0.1.4',notes:'Another release'}; });
+  await page.clock.fastForward(6 * 60 * 60 * 1000);
+  await expect(page.getByRole('dialog', {name:'Update available',exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Project name')).toBeVisible();
+  await page.getByRole('button', {name:'Close dialog',exact:true}).click();
+  await expect(page.getByRole('dialog', {name:'Update available',exact:true})).toContainText('Kopler 0.1.4');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.clock.fastForward(6 * 60 * 60 * 1000);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).testNative.installRequests ?? 0)).toBe(0);
+  expect(await page.evaluate(() => (window as any).testNative.finished)).toBe('');
 });

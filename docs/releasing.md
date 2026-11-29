@@ -1,6 +1,6 @@
 # Release builds
 
-The release version is currently **0.1.6**. The release tooling prepares native installers and checksums; it does not publish a public release automatically.
+The release version is currently **0.1.7**. The release tooling prepares native installers and checksums; it does not publish a public release automatically.
 
 | Platform | Runner | Download |
 | --- | --- | --- |
@@ -14,17 +14,17 @@ Windows ARM and Linux ARM packages are not included in this initial matrix. The 
 
 The repository is [ToolsLib/kopler](https://github.com/ToolsLib/kopler). Commit and push the workflow files with Actions enabled; the first branch push starts the desktop checks. Hosted results are available in [GitHub Actions](https://github.com/ToolsLib/kopler/actions).
 
-For downloadable test builds, open **Actions → Release builds → Run workflow** on the desired branch. This validates matching versions and release notes, runs unit/storage tests (plus Windows UI tests), builds all three native platforms, verifies both macOS architectures and the app signature, and runs an isolated Linux X11 release smoke check. Manual runs create a prerelease draft named `candidate-0.1.6-<run-id>` targeting the selected commit, with all four packages and combined checksums attached. Find those downloads in **Releases**; drafts require repository access and remain until published or deleted. Reruns refresh the same draft. Neither release builds nor routine desktop checks use Actions artifact storage.
+For downloadable test builds, open **Actions → Release builds → Run workflow** on the desired branch. This validates matching versions and release notes, runs unit/storage tests (plus Windows UI tests), builds all three native platforms, verifies both macOS architectures and the app signature, and runs an isolated Linux X11 release smoke check. Manual runs create a prerelease draft named `candidate-0.1.7-<run-id>` targeting the selected commit, with all four packages and combined checksums attached. Find those downloads in **Releases**; drafts require repository access and remain until published or deleted. Reruns refresh the same draft. Neither release builds nor routine desktop checks use Actions artifact storage.
 
 To create a draft GitHub Release, tag the reviewed commit after updating all versions and release notes:
 
 ```sh
 npm run release:check
-git tag v0.1.6
-git push origin v0.1.6
+git tag v0.1.7
+git push origin v0.1.7
 ```
 
-The workflow rejects a tag that differs from the app version. Tagged runs prepare a **draft** release using `docs/releases/v0.1.6.md`, and each platform uploads its packages directly to that draft after its checks pass. After every platform succeeds, assembly requires four manual packages, the macOS updater archive, and three signatures. It cryptographically verifies every updater package and its signed version against the app's public key, generates `latest.json` and `SHA256SUMS.txt`, and finalizes the ten-asset draft. Manual candidates use the same Release storage route with their own candidate draft. Failed builds can leave an incomplete draft, which must not be published. Every upload refuses to modify a published release.
+The workflow rejects a tag that differs from the app version. Tagged runs prepare a **draft** release using `docs/releases/v0.1.7.md`, and each platform uploads its packages directly to that draft after its checks pass. After every platform succeeds, assembly requires four manual packages, the macOS updater archive, and three signatures. It cryptographically verifies every updater package and its signed version against the app's public key, generates `latest.json` and `SHA256SUMS.txt`, and finalizes the ten-asset draft. Manual candidates use the same Release storage route with their own candidate draft. Failed builds can leave an incomplete draft, which must not be published. Every upload refuses to modify a published release.
 
 Review the draft's artifacts, signing status, release notes, and native platform behavior before manually publishing it. macOS building happens on the hosted Mac runner; a Mac is not needed on the Windows development machine. Compiling is not a claim that native desktop behavior has been validated on that platform.
 
@@ -80,7 +80,7 @@ For local release packaging, set the same environment variables before `npm run 
 
 The original encrypted key backup is `.cache/keys/kopler-updater.key`; its password is protected for the current Windows account and machine in `.cache/keys/kopler-updater-password.dpapi`. Keep a separate secure, portable backup of the key and password: the Windows password blob alone cannot be recovered on another machine, and GitHub does not reveal stored secret values. Losing the signing key prevents updates to installations that trust its public key. Key rotation requires an update signed by the existing key and a planned trust migration.
 
-Versions up to 0.1.1 require a one-time manual upgrade to 0.1.2. The app then checks after startup and every six hours, with an opt-out and manual check in Settings. Installation requires an explicit **Install and restart** action, flushes pending writes first, and verifies signatures before replacing files. Linux package-managed installations offer the release download instead of modifying package-manager files. Opening and editing notes still works offline; an unavailable update endpoint reports a retryable error only in Settings.
+Versions up to 0.1.1 require a one-time manual upgrade to 0.1.2. The app then checks as soon as the app is ready at startup and every six hours, with an opt-out and manual check in Settings. Installation requires an explicit **Install and restart** action, flushes pending writes first, and verifies signatures before replacing files. Linux package-managed installations offer the release download instead of modifying package-manager files. Opening and editing notes still works offline; an unavailable update endpoint reports a retryable error only in Settings.
 
 For native diagnostics without opening Kopler, accessing notes, or installing anything:
 
@@ -102,4 +102,4 @@ sha256sum --check SHA256SUMS.txt  # Linux
 shasum -a 256 --check SHA256SUMS.txt  # macOS
 ```
 
-On Windows, compare `(Get-FileHash .\Kopler_0.1.6_windows_x64-setup.exe -Algorithm SHA256).Hash` against its entry in `SHA256SUMS.txt`. Checksums detect file changes; they do not replace publisher signatures.
+On Windows, compare `(Get-FileHash .\Kopler_0.1.7_windows_x64-setup.exe -Algorithm SHA256).Hash` against its entry in `SHA256SUMS.txt`. Checksums detect file changes; they do not replace publisher signatures.

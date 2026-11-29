@@ -10,6 +10,7 @@ export function useUpdates(ready: boolean, automatic: boolean, busy: boolean) {
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const locked = useRef(false);
+  const initialCheckStarted = useRef(false);
   const busyRef = useRef(busy); busyRef.current = busy;
   const check = useCallback(async () => {
     if (locked.current || busyRef.current) return;
@@ -19,10 +20,15 @@ export function useUpdates(ready: boolean, automatic: boolean, busy: boolean) {
     finally { locked.current = false; setChecking(false); }
   }, []);
   useEffect(() => {
+    if (!ready || !automatic) { initialCheckStarted.current = false; return; }
+    if (busy || initialCheckStarted.current) return;
+    initialCheckStarted.current = true;
+    void check();
+  }, [ready, automatic, busy, check]);
+  useEffect(() => {
     if (!ready || !automatic) return;
-    const initial = setTimeout(() => { void check(); }, 10_000);
     const interval = setInterval(() => { void check(); }, 6 * 60 * 60 * 1000);
-    return () => { clearTimeout(initial); clearInterval(interval); };
+    return () => clearInterval(interval);
   }, [ready, automatic, check]);
   useEffect(() => {
     if (!ready) return;
@@ -53,7 +59,7 @@ export function UpdateSettings({ updates, version, automatic, canInstall, busy, 
   return <div className="settings-section updates-setting">
     <h3>Updates</h3><p role="status" aria-label="Update status" className="field-help">{status}</p>
     <label className="update-check-option"><input type="checkbox" checked={automatic} disabled={busy || !!progress} onChange={event => onAutomatic(event.target.checked)} /> Check for updates automatically</label>
-    <p className="field-help">Checks GitHub on startup and every six hours. Install when you’re ready; your work is saved before restarting.</p>
+    <p className="field-help">Checks GitHub as soon as Kopler starts and every six hours. Install when you’re ready; your work is saved before restarting.</p>
     {progress && <progress aria-label="Update download progress" max={100} value={progress.stage === 'downloading' ? percent : undefined} />}
     {error && <p className="dialog-error" role="alert">{error}</p>}
     <div className="button-row">

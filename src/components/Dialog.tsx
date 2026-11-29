@@ -16,7 +16,11 @@ export function Dialog({ title, description, children, notice, onClose, busy = f
   return <Primitive.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <Primitive.Portal>
       <Primitive.Overlay className="dialog-overlay" />
-      <Primitive.Content className="dialog-content" onEscapeKeyDown={event => event.stopPropagation()} onOpenAutoFocus={event => { if (initialFocus) event.preventDefault(); }}>
+      <Primitive.Content className="dialog-content" onEscapeKeyDown={event => event.stopPropagation()} onOpenAutoFocus={event => {
+        if (!initialFocus) return;
+        event.preventDefault();
+        if (!busy && initialFocus.current) { initialFocus.current.focus(); initiallyFocused.current = true; }
+      }}>
         <div className="dialog-heading"><Primitive.Title>{title}</Primitive.Title>
           <Primitive.Close asChild><button className="icon-button" aria-label="Close dialog" disabled={busy}><X size={16} /></button></Primitive.Close></div>
         <Primitive.Description>{description}</Primitive.Description>

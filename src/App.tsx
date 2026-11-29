@@ -11,7 +11,7 @@ import { clipboardImage, imageFileType } from './paste';
 import { PendingWrites } from './writes';
 import type { Bootstrap, Draft, Filter, ImageRef, Item, ItemInput, Project, Query, Theme } from './types';
 
-type Modal = { type: 'settings' } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
+type Modal = { type: 'settings' } | { type: 'update' } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
 const MarkdownBody = lazy(() => import('./components/MarkdownBody').then(module => ({ default: module.MarkdownBody })));
 const blank: Draft = { body: '', kind: 'note', projectId: null, images: [] };
 const mac = /Mac/.test(navigator.platform);
@@ -68,6 +68,8 @@ export function App() {
   const listRef = useRef<HTMLDivElement>(null);
   const deleteCancelRef = useRef<HTMLButtonElement>(null);
   const projectDeleteCancelRef = useRef<HTMLButtonElement>(null);
+  const updateLaterRef = useRef<HTMLButtonElement>(null);
+  const promptedUpdates = useRef(new Set<string>());
   const actionLock = useRef(false);
   const copyLock = useRef(false);
   const requestId = useRef(0);
@@ -99,6 +101,20 @@ export function App() {
     catch (error) { setError(message(error)); }
     finally { actionLock.current = false; setBusy(false); }
   }, []);
+
+  useEffect(() => {
+    const available = updates.available;
+    if (modal?.type === 'update' && !available && !updates.checking) { setModal(null); return; }
+    // Settings already offers the update; don't stack or repeat that invitation.
+    if (modal?.type === 'settings' || modal?.type === 'update') {
+      if (available) promptedUpdates.current.add(available.version);
+      return;
+    }
+    if (!initial || fatal || !autoUpdateCheck || !available || modal || busy || updates.checking || updates.progress) return;
+    if (promptedUpdates.current.has(available.version)) return;
+    promptedUpdates.current.add(available.version);
+    setModal({ type: 'update' });
+  }, [initial, fatal, autoUpdateCheck, updates.available, updates.checking, updates.progress, modal, busy]);
 
   const windowAction = useRef<(action: 'hide' | 'quit') => void>(() => {});
   windowAction.current = action => { void act(async () => { await api.finish(action); }); };
@@ -430,6 +446,19 @@ export function App() {
     </footer>
 
     {!modal && notification}
+
+    {modal?.type === 'update' && updates.available && <Dialog title="Update available" description={initial.canInstallUpdates
+      ? `Kopler ${updates.available.version} is available. Update now? Your work will be saved before restarting.`
+      : `Kopler ${updates.available.version} is available. Download the latest package to update this installation.`}
+      onClose={() => setModal(null)} busy={busy} initialFocus={updateLaterRef}>
+      <div className="dialog-footer"><button ref={updateLaterRef} disabled={busy} onClick={() => setModal(null)}>Not now</button>
+        <button className="primary" disabled={busy || updates.checking} onClick={() => {
+          setModal({ type: 'settings' });
+          if (initial.canInstallUpdates) void act(async () => { await updates.install(); });
+          else void api.openUrl(`https://github.com/ToolsLib/kopler/releases/tag/v${updates.available!.version}`).catch(windowError);
+        }}><ArrowDownToLine size={14} />{initial.canInstallUpdates ? 'Update now' : 'Download update'}</button>
+      </div>
+    </Dialog>}
 
     {modal?.type === 'settings' && <Dialog title="Your space, your settings" description="Everything stays on this device. No account, sync, or tracking." onClose={() => setModal(null)} busy={busy} notice={notification}>
       <fieldset className="appearance-setting" disabled={busy}><legend className="field-label">Appearance</legend><div className="appearance-options">{(['system', 'light', 'dark', 'time'] as Theme[]).map(value => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { void act(async () => { await api.theme(value); setTheme(value); }); }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : value === 'dark' ? 'Dark' : 'Time of day'}</button>)}</div>
