@@ -3,8 +3,9 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 // The same accessible Radix primitive used by shadcn's dialog component.
-export function Dialog({ title, description, children, notice, onClose, busy = false, initialFocus }: {
-  title: string; description: string; children: ReactNode; notice?: ReactNode; onClose: () => void; busy?: boolean; initialFocus?: RefObject<HTMLElement | null>;
+export function Dialog({ title, description, children, notice, onClose, busy = false, initialFocus, className = '', onEscapeKeyDown }: {
+  title: string; description: string; children: ReactNode; notice?: ReactNode; onClose: () => void; busy?: boolean; initialFocus?: RefObject<HTMLElement | null>; className?: string;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }) {
   const initiallyFocused = useRef(false);
   useEffect(() => {
@@ -16,7 +17,7 @@ export function Dialog({ title, description, children, notice, onClose, busy = f
   return <Primitive.Root open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <Primitive.Portal>
       <Primitive.Overlay className="dialog-overlay" />
-      <Primitive.Content className="dialog-content" onEscapeKeyDown={event => event.stopPropagation()} onOpenAutoFocus={event => {
+      <Primitive.Content className={`dialog-content ${className}`} onEscapeKeyDown={event => { event.stopPropagation(); onEscapeKeyDown?.(event); }} onOpenAutoFocus={event => {
         if (!initialFocus) return;
         event.preventDefault();
         if (!busy && initialFocus.current) { initialFocus.current.focus(); initiallyFocused.current = true; }

@@ -285,6 +285,23 @@ const ITEM_COLUMNS: &str =
     "id, project_id, kind, body, completed_at, created_at, updated_at, images";
 
 impl Store {
+    pub(crate) fn snapshot_to(&self, path: &Path) -> Result<()> {
+        self.conn
+            .backup("main", path, None)
+            .map_err(|_| "Could not copy your data. The original is unchanged.")?;
+        let copy = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| "Could not verify the copied data.")?;
+        let check: String = copy
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))
+            .map_err(|_| "Could not verify the copied data.")?;
+        if check != "ok" {
+            return Err(
+                "The copied database did not pass verification. The original is unchanged.".into(),
+            );
+        }
+        Ok(())
+    }
+
     pub fn open(directory: &Path) -> Result<Self> {
         std::fs::create_dir_all(directory)
             .map_err(|_| "Could not create the local data directory.")?;

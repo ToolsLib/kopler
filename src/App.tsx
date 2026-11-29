@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, Chevr
 import { api, desktop } from './api';
 import { useAppearance } from './appearance';
 import { Dialog } from './components/Dialog';
+import { SettingsDialog, type SettingsSection } from './components/SettingsDialog';
 import { SpaceTabs, spaceTabId } from './components/SpaceTabs';
 import { ImagePreview } from './components/ImagePreview';
 import { TitleBar } from './components/TitleBar';
@@ -11,7 +12,7 @@ import { clipboardImage, imageFileType } from './paste';
 import { PendingWrites } from './writes';
 import type { Bootstrap, Draft, Filter, ImageRef, Item, ItemInput, Project, Query, Theme } from './types';
 
-type Modal = { type: 'settings' } | { type: 'update' } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
+type Modal = { type: 'settings' } | { type: 'update' } | { type: 'move-data'; directory: string } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
 const MarkdownBody = lazy(() => import('./components/MarkdownBody').then(module => ({ default: module.MarkdownBody })));
 const blank: Draft = { body: '', kind: 'note', projectId: null, images: [] };
 const mac = /Mac/.test(navigator.platform);
@@ -41,6 +42,8 @@ export function App() {
   const [draggingImages, setDraggingImages] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'pending' | 'saving' | 'error'>('saved');
   const [modal, setModal] = useState<Modal | null>(null);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const [choosingDataDirectory, setChoosingDataDirectory] = useState(false);
   const [projectName, setProjectName] = useState('');
   const [shortcut, setShortcut] = useState('');
   const [activeShortcut, setActiveShortcut] = useState('');
@@ -69,6 +72,7 @@ export function App() {
   const deleteCancelRef = useRef<HTMLButtonElement>(null);
   const projectDeleteCancelRef = useRef<HTMLButtonElement>(null);
   const updateLaterRef = useRef<HTMLButtonElement>(null);
+  const moveDataCancelRef = useRef<HTMLButtonElement>(null);
   const promptedUpdates = useRef(new Set<string>());
   const actionLock = useRef(false);
   const copyLock = useRef(false);
@@ -105,8 +109,7 @@ export function App() {
   useEffect(() => {
     const available = updates.available;
     if (modal?.type === 'update' && !available && !updates.checking) { setModal(null); return; }
-    // Settings already offers the update; don't stack or repeat that invitation.
-    if (modal?.type === 'settings' || modal?.type === 'update') {
+    if (modal?.type === 'update') {
       if (available) promptedUpdates.current.add(available.version);
       return;
     }
@@ -353,8 +356,17 @@ export function App() {
       setModal(null);
     });
   }
-  function openSettings() {
-    void act(async () => { setShortcut(activeShortcut); setModal({ type: 'settings' }); });
+  function openSettings(section: SettingsSection = 'general') {
+    void act(async () => { setShortcut(activeShortcut); setSettingsSection(section); setModal({ type: 'settings' }); });
+  }
+  async function chooseDataDirectory() {
+    if (busy || choosingDataDirectory || !initial?.canChangeDataLocation) return;
+    setChoosingDataDirectory(true);
+    try {
+      const directory = await api.chooseDataDirectory();
+      if (directory) setModal({ type: 'move-data', directory });
+    } catch (error) { setError(message(error)); }
+    finally { setChoosingDataDirectory(false); }
   }
   function listKeys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== listRef.current || busy) return;
@@ -373,11 +385,11 @@ export function App() {
   const currentProject = projects.find(project => project.id === projectId);
   const projectOptions = <><option value="">Inbox</option>{projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</>;
   const dialogError = error && <p className="dialog-error" role="alert">{error}</p>;
-  const notification = toast && <div className={modal ? 'dialog-notification' : 'toast'} role="status"><Check size={14} /><span>{toast.text}</span>{toast.undo && <button onClick={() => { void act(async () => { await api.undo(toast.undo!); setToast({ text: 'Item restored' }); await reload(); }); }} disabled={busy}>Undo</button>}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={13} /></button></div>;
+  const notification = toast && (!toast.undo || !modal) && <div className={modal ? 'dialog-notification' : 'toast'} role="status"><Check size={14} /><span>{toast.text}</span>{toast.undo && <button onClick={() => { void act(async () => { await api.undo(toast.undo!); setToast({ text: 'Item restored' }); await reload(); }); }} disabled={busy}>Undo</button>}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={13} /></button></div>;
 
   const titleBar = <TitleBar busy={busy} onClose={() => windowAction.current('hide')} onControl={action => { void act(async () => { await api.windowControl(action); }); }} onError={windowError} />;
   if (fatal) return <main className="app-shell">{titleBar}<section className="recovery"><div className="brand-mark">k</div><h1>{desktop ? 'Your notes need attention' : 'A little space for your thoughts'}</h1><p role="alert">{fatal}</p>
-    {desktop && <><button className="primary" onClick={() => location.reload()}>Try again</button><button onClick={() => { void api.openData().catch(error => setFatal(message(error))); }}>Open data folder</button><button onClick={() => { void api.finish('quit'); }}>Quit</button><p className="muted">Your database and migration backups stay in the data folder. Keep a copy before attempting recovery.</p></>}
+    {desktop && <><button className="primary" onClick={() => { void api.finish('restart').catch(error => setFatal(message(error))); }}>Try again</button><button onClick={() => { void api.openData().catch(error => setFatal(message(error))); }}>Open data folder</button><button onClick={() => { void api.finish('quit'); }}>Quit</button><p className="muted">Your database and migration backups stay in the data folder. Keep a copy before attempting recovery.</p></>}
   </section></main>;
   if (!initial) return <main className="app-shell">{titleBar}<section className="recovery"><LoaderCircle className="spinner" size={22} /><p>Opening your space…</p></section></main>;
 
@@ -439,13 +451,23 @@ export function App() {
     <footer className="app-footer">
       <span className={`save-status ${saveStatus}`} aria-live="polite">{(busy || saveStatus !== 'saved') && <><span className="status-dot" />{busy || saveStatus === 'saving' ? 'Saving…' : saveStatus === 'pending' ? 'Unsaved changes' : 'Save failed · draft retained'}</>}</span>
       <div className="footer-actions">
-        {updates.available && <button className="text-button update-available" disabled={busy} onClick={openSettings}>Update available</button>}
-        <button className="shortcut-hint" onClick={openSettings} disabled={busy} title="Configure shortcut"><Keyboard size={12} /><span>{shortcutError ? 'Set shortcut' : activeShortcut.replaceAll('+', ' + ')}</span></button>
-        <button className="icon-button" aria-label="Settings" title="Settings" onClick={openSettings} disabled={busy}><Settings size={15} /></button>
+        {updates.available && <button className="text-button update-available" disabled={busy} onClick={() => openSettings('updates')}>Update available</button>}
+        <button className="shortcut-hint" onClick={() => openSettings()} disabled={busy} title="Configure shortcut"><Keyboard size={12} /><span>{shortcutError ? 'Set shortcut' : activeShortcut.replaceAll('+', ' + ')}</span></button>
+        <button className="icon-button" aria-label="Settings" title="Settings" onClick={() => openSettings()} disabled={busy}><Settings size={15} /></button>
       </div>
     </footer>
 
     {!modal && notification}
+
+    {modal?.type === 'move-data' && <Dialog title="Move your data?" description="Kopler will copy your saved data to this folder and restart. Your original database will be kept as a backup."
+      busy={busy} initialFocus={moveDataCancelRef} onClose={() => { setSettingsSection('data'); setModal({type:'settings'}); }}>
+      <div className="data-location-paths"><div><span className="field-label">Current folder</span><p className="data-path">{initial.dataPath}</p></div>
+        <div><span className="field-label">New folder</span><p className="data-path">{modal.directory}</p></div></div>
+      <p className="field-help">Includes notes, tasks, images, drafts, and settings. Folders with existing Kopler data will not be overwritten.</p>
+      {busy && <p role="status" className="field-help">Copying your data. Kopler will restart when finished.</p>}
+      {dialogError}<div className="dialog-footer"><button ref={moveDataCancelRef} disabled={busy} onClick={() => { setSettingsSection('data'); setModal({type:'settings'}); }}>Cancel</button>
+        <button className="primary" disabled={busy} onClick={() => { void act(() => api.moveDataDirectory(modal.directory)); }}>Move and restart</button></div>
+    </Dialog>}
 
     {modal?.type === 'update' && updates.available && <Dialog title="Update available" description={initial.canInstallUpdates
       ? `Kopler ${updates.available.version} is available. Update now? Your work will be saved before restarting.`
@@ -453,28 +475,45 @@ export function App() {
       onClose={() => setModal(null)} busy={busy} initialFocus={updateLaterRef}>
       <div className="dialog-footer"><button ref={updateLaterRef} disabled={busy} onClick={() => setModal(null)}>Not now</button>
         <button className="primary" disabled={busy || updates.checking} onClick={() => {
-          setModal({ type: 'settings' });
+          setSettingsSection('updates'); setModal({ type: 'settings' });
           if (initial.canInstallUpdates) void act(async () => { await updates.install(); });
           else void api.openUrl(`https://github.com/ToolsLib/kopler/releases/tag/v${updates.available!.version}`).catch(windowError);
         }}><ArrowDownToLine size={14} />{initial.canInstallUpdates ? 'Update now' : 'Download update'}</button>
       </div>
     </Dialog>}
 
-    {modal?.type === 'settings' && <Dialog title="Your space, your settings" description="Everything stays on this device. No account, sync, or tracking." onClose={() => setModal(null)} busy={busy} notice={notification}>
-      <fieldset className="appearance-setting" disabled={busy}><legend className="field-label">Appearance</legend><div className="appearance-options">{(['system', 'light', 'dark', 'time'] as Theme[]).map(value => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { void act(async () => { await api.theme(value); setTheme(value); }); }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : value === 'dark' ? 'Dark' : 'Time of day'}</button>)}</div>
+    {modal?.type === 'settings' && <SettingsDialog section={settingsSection} onSection={setSettingsSection} busy={busy}
+      onUpdatesVisible={() => { if (updates.available) promptedUpdates.current.add(updates.available.version); }}
+      onClose={() => setModal(null)} notice={notification} error={dialogError}
+      footer={<div className="dialog-footer"><span className="muted">Kopler {initial.appVersion}</span><button className="danger-text" disabled={busy} onClick={() => windowAction.current('quit')}>Quit Kopler</button></div>}
+      groups={[
+        { id: 'appearance', section: 'general', title: 'Appearance', keywords: 'theme system light dark time of day automatic night mode', content: (
+          <fieldset className="appearance-setting" disabled={busy}><legend className="field-label">Appearance</legend><div className="appearance-options">{(['system', 'light', 'dark', 'time'] as Theme[]).map(value => <button key={value} type="button" aria-pressed={theme === value} onClick={() => { void act(async () => { await api.theme(value); setTheme(value); }); }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : value === 'dark' ? 'Dark' : 'Time of day'}</button>)}</div>
         {theme === 'time' && <p className="field-help">Light from 07:00 to 19:00, dark the rest of the day. Uses your local time.</p>}
       </fieldset>
-      <form onSubmit={event => { event.preventDefault(); void act(async () => { await api.shortcut(shortcut); setActiveShortcut(shortcut.trim()); setShortcutError(null); setToast({ text: 'Shortcut updated' }); }); }}>
+        ) },
+        { id: 'shortcut', section: 'general', title: 'Global shortcut', keywords: 'keyboard hotkey key binding activation open from anywhere', content: (
+          <form onSubmit={event => { event.preventDefault(); void act(async () => { await api.shortcut(shortcut); setActiveShortcut(shortcut.trim()); setShortcutError(null); setToast({ text: 'Shortcut updated' }); }); }}>
         <label className="field-label" htmlFor="shortcut">Global shortcut</label><div className="input-with-button"><input id="shortcut" value={shortcut} onChange={event => setShortcut(event.target.value)} disabled={busy || initial.wayland} spellCheck={false} /><button className="primary" disabled={busy || initial.wayland}>Apply</button></div>
         <p className="field-help">{shortcutError ?? 'Open from anywhere. If a shortcut is in use, your previous binding stays active.'}</p>
       </form>
-      <div className="settings-section"><h3>Keep a copy</h3><p className="field-help">Export notes and projects, or merge a previous export. Conflicting imports leave your data unchanged.</p><div className="button-row"><button disabled={busy} onClick={() => { void act(async () => { const count = await api.export(); if (count !== null) setToast({ text: `Exported ${count} items` }); }); }}><ArrowUpFromLine size={14} /> Export JSON</button><button disabled={busy} onClick={() => { void act(async () => { const result = await api.import(); if (result) { const state = await api.bootstrap(); setProjects(state.data.projects); await reload(); setToast({ text: `${result.imported} imported, ${result.skipped} already present` }); } }); }}><ArrowDownToLine size={14} /> Import JSON</button></div></div>
-      <UpdateSettings updates={updates} version={initial.appVersion} automatic={autoUpdateCheck} canInstall={initial.canInstallUpdates} busy={busy}
+        ) },
+        { id: 'updates', section: 'updates', title: 'Updates', keywords: 'check for updates automatically install restart download release notes version', content: (
+          <UpdateSettings updates={updates} version={initial.appVersion} automatic={autoUpdateCheck} canInstall={initial.canInstallUpdates} busy={busy}
         onAutomatic={enabled => { void act(async () => { await api.autoUpdateCheck(enabled); setAutoUpdateCheck(enabled); }); }}
         onInstall={() => { void act(async () => { await updates.install(); }); }} onError={windowError} />
-      <div className="settings-section"><h3>Local data</h3><p className="data-path">{initial.dataPath}</p><p className="field-help">Storage and exports are not encrypted. Keep confidential credentials in a password manager.</p><button disabled={busy} onClick={() => { void act(async () => { await api.openData(); }); }}><FolderOpen size={14} /> Open data folder</button></div>
-      {dialogError}<div className="dialog-footer"><span className="muted">Kopler {initial.appVersion}</span><button className="danger-text" disabled={busy} onClick={() => windowAction.current('quit')}>Quit Kopler</button></div>
-    </Dialog>}
+        ) },
+        { id: 'backup', section: 'data', title: 'Keep a copy', keywords: 'backup restore export import JSON notes projects merge', content: (
+          <div className="settings-section"><h3>Keep a copy</h3><p className="field-help">Export notes and projects, or merge a previous export. Conflicting imports leave your data unchanged.</p><div className="button-row"><button disabled={busy} onClick={() => { void act(async () => { const count = await api.export(); if (count !== null) setToast({ text: `Exported ${count} items` }); }); }}><ArrowUpFromLine size={14} /> Export JSON</button><button disabled={busy} onClick={() => { void act(async () => { const result = await api.import(); if (result) { const state = await api.bootstrap(); setProjects(state.data.projects); await reload(); setToast({ text: `${result.imported} imported, ${result.skipped} already present` }); } }); }}><ArrowDownToLine size={14} /> Import JSON</button></div></div>
+        ) },
+        { id: 'storage', section: 'data', title: 'Local data', keywords: 'storage directory folder path location move choose change relocate privacy encryption password', content: (
+          <div className="settings-section"><h3>Local data</h3><p className="data-path">{initial.dataPath}</p><p className="field-help">Storage and exports are not encrypted. Keep confidential credentials in a password manager.</p>
+            <div className="button-row"><button disabled={busy || choosingDataDirectory} onClick={() => { void act(async () => { await api.openData(); }); }}><FolderOpen size={14} /> Open data folder</button>
+              <button disabled={busy || choosingDataDirectory || !initial.canChangeDataLocation} onClick={() => { void chooseDataDirectory(); }}>{choosingDataDirectory ? 'Choosing…' : 'Choose folder…'}</button></div>
+            <p className="field-help">{initial.canChangeDataLocation ? 'Choose a different folder for your data. Kopler will copy it and restart; the original database is kept as a backup.' : 'The data location is controlled by KOPLER_DATA_DIR for this session.'}</p>
+          </div>
+        ) },
+      ]} /> }
 
     {modal?.type === 'project' && <Dialog title={modal.project ? 'Manage project' : 'A new project'} description="A simple place to group notes and next steps." onClose={() => setModal(null)} busy={busy} notice={notification}>
       <form onSubmit={event => { event.preventDefault(); saveProject(modal.project); }}>

@@ -1,4 +1,5 @@
 pub mod clipboard;
+pub mod data_location;
 pub mod images;
 pub mod store;
 

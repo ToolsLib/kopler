@@ -26,6 +26,8 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 struct AppState {
     store: Mutex<store::Result<Store>>,
     directory: PathBuf,
+    default_directory: PathBuf,
+    can_change_data_location: bool,
     active_shortcut: Mutex<Option<String>>,
     shortcut_error: Mutex<Option<String>>,
     ready: AtomicBool,
@@ -56,6 +58,7 @@ struct InitialState {
     wayland: bool,
     tray_available: bool,
     data_path: String,
+    can_change_data_location: bool,
     app_version: String,
     can_install_updates: bool,
     auto_update_check: bool,
@@ -190,6 +193,7 @@ async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
         wayland: wayland(),
         tray_available: state.tray_available.load(Ordering::Relaxed),
         data_path: state.directory.display().to_string(),
+        can_change_data_location: state.can_change_data_location,
         app_version: app.package_info().version.to_string(),
         can_install_updates: crate::updates::can_install(),
         auto_update_check,
@@ -569,6 +573,52 @@ async fn import_data(app: AppHandle) -> store::Result<Option<ImportReport>> {
 }
 
 #[tauri::command]
+async fn choose_data_directory(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> store::Result<Option<String>> {
+    if window.label() != "main" || !app.state::<AppState>().can_change_data_location {
+        return Err("The data location is controlled by KOPLER_DATA_DIR for this session.".into());
+    }
+    let directory = app.state::<AppState>().directory.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Choose a new Kopler data folder")
+            .set_directory(directory)
+            .set_parent(&window)
+            .blocking_pick_folder()
+            .map(|folder| {
+                let path = folder.into_path().map_err(|_| "Choose a local folder.")?;
+                path.to_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| "The folder path must contain valid Unicode.".into())
+            })
+            .transpose()
+    })
+    .await
+    .map_err(|_| "Folder selection was interrupted.".to_string())?
+}
+
+#[tauri::command]
+async fn move_data_directory(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    directory: String,
+) -> store::Result<()> {
+    if window.label() != "main" || !app.state::<AppState>().can_change_data_location {
+        return Err("The data location is controlled by KOPLER_DATA_DIR for this session.".into());
+    }
+    let default = app.state::<AppState>().default_directory.clone();
+    database(app.clone(), move |db| {
+        crate::data_location::migrate(db, &default, &PathBuf::from(directory))
+    })
+    .await?;
+    let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION);
+    app.restart();
+}
+
+#[tauri::command]
 fn open_data_directory(app: AppHandle) -> store::Result<()> {
     let path = app.state::<AppState>().directory.display().to_string();
     app.opener()
@@ -753,7 +803,10 @@ async fn window_control(
 }
 #[tauri::command]
 fn finish_window_action(app: AppHandle, action: String) -> store::Result<()> {
-    if action == "quit" {
+    if action == "restart" {
+        let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION);
+        app.restart();
+    } else if action == "quit" {
         let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION);
         app.exit(0);
     } else if action == "hide" {
@@ -802,12 +855,16 @@ pub fn run() {
     }
     let application=builder
         .setup(|app| {
-            let directory=std::env::var_os("KOPLER_DATA_DIR").map(PathBuf::from).unwrap_or(app.path().app_data_dir()?);
-            let store=Store::open(&directory);
+            let default_directory=app.path().app_data_dir()?;
+            let override_path=std::env::var_os("KOPLER_DATA_DIR").map(PathBuf::from);
+            let can_change_data_location=override_path.is_none();
+            let location=crate::data_location::resolve(&default_directory,override_path);
+            let directory=location.directory;
+            let store=match location.error {Some(error)=>Err(error),None=>Store::open(&directory)};
             let preferences=store.as_ref().ok().and_then(|db|db.preferences().ok()).unwrap_or_default();
             app.set_theme(native_theme(preferences.theme));
             let shortcut=preferences.shortcut;
-            app.manage(AppState {store:Mutex::new(store),directory,active_shortcut:Mutex::new(None),shortcut_error:Mutex::new(None),ready:AtomicBool::new(false),tray_available:AtomicBool::new(false)});
+            app.manage(AppState {store:Mutex::new(store),directory,default_directory,can_change_data_location,active_shortcut:Mutex::new(None),shortcut_error:Mutex::new(None),ready:AtomicBool::new(false),tray_available:AtomicBool::new(false)});
             let error=if wayland() {Some("On Wayland, assign a desktop shortcut to run: kopler --show. Opening Kopler again activates this window.".to_string())}
                 else { match app.global_shortcut().register(shortcut.as_str()) {
                     Ok(())=>{*app.state::<AppState>().active_shortcut.lock().unwrap()=Some(shortcut);None},
@@ -855,7 +912,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,open_data_directory,ready,window_state,window_control,finish_window_action])
+        .invoke_handler(tauri::generate_handler![crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,choose_data_directory,move_data_directory,open_data_directory,ready,window_state,window_control,finish_window_action])
         .build(tauri::generate_context!())
         .expect("Could not initialize the desktop application");
     application.run(|app, event| {

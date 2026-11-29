@@ -17,6 +17,7 @@ export interface Bootstrap {
   data: { projects: Project[]; draft: Draft; preferences: Preferences };
   shortcutError: string | null; wayland: boolean; trayAvailable: boolean; dataPath: string;
   appVersion: string; canInstallUpdates: boolean; autoUpdateCheck: boolean;
+  canChangeDataLocation: boolean;
 }
 export interface AvailableUpdate { version: string; notes: string | null }
 export interface UpdateProgress { stage: 'downloading' | 'verifying' | 'installing' | 'restarting'; downloaded: number; total: number | null }

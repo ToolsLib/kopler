@@ -158,6 +158,22 @@ kbd { font: inherit; font-size: 9px; padding: 1px 3px; border: 1px solid var(--b
 .field-help { font-size: 11px; line-height: 1.65; color: var(--muted); margin: 8px 0 12px; }
 .settings-section { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 17px; }
 .settings-section h3 { font-size: 12px; font-weight: 600; margin: 0; }
+.settings-dialog { display: flex; flex-direction: column; height: min(520px, calc(100vh - 36px)); overflow: hidden; }
+.settings-dialog > .dialog-heading, .settings-dialog > p, .settings-search, .settings-tabs, .settings-footer { flex-shrink: 0; }
+.settings-dialog > p { margin: 6px 0 14px; }
+.settings-search { margin-bottom: 12px; }
+.settings-search input::-webkit-search-cancel-button { appearance: none; }
+.settings-tabs { display: flex; gap: 4px; padding-bottom: 12px; }
+.settings-tabs button { flex: 1; border-color: transparent; background: transparent; color: var(--muted); }
+.settings-tabs button:hover { background: var(--muted-surface); color: var(--text); }
+.settings-tabs button[aria-selected='true'] { background: var(--muted-surface); color: var(--text); }
+.settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 3px 4px 12px 1px; }
+.settings-group + .settings-group { border-top: 1px solid var(--border); margin-top: 17px; padding-top: 14px; }
+.settings-group > .settings-section, .settings-group > .appearance-setting { border: 0; margin: 0; padding: 0; }
+.settings-footer { border-top: 1px solid var(--border); padding-top: 12px; }
+.settings-footer .dialog-footer { margin-top: 0; }
+.settings-footer .dialog-notification, .settings-footer .dialog-error { margin: 0 0 10px; }
+.settings-empty { font-size: 12px; color: var(--muted); line-height: 1.6; }
 .appearance-setting { border: 0; padding: 0 0 16px; margin: 0 0 16px; min-width: 0; border-bottom: 1px solid var(--border); }
 .appearance-setting legend { padding: 0; }
 .appearance-options { display: flex; gap: 5px; }
@@ -165,6 +181,10 @@ kbd { font: inherit; font-size: 9px; padding: 1px 3px; border: 1px solid var(--b
 .appearance-options button[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .button-row { display: flex; gap: 7px; }
 .data-path { font-size: 10px; font-family: ui-monospace, monospace; overflow-wrap: anywhere; color: var(--muted); line-height: 1.5; }
+.data-location-paths { display: grid; gap: 12px; margin: 12px 0; }
+.data-location-paths .field-label { margin-bottom: 4px; }
+.data-location-paths .data-path { margin: 0; }
+.recovery p { overflow-wrap: anywhere; }
 .dialog-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .dialog-footer > :first-child:not(:last-child) { margin-right: auto; }
 .dialog-error { font-size: 11px; line-height: 1.6; color: var(--danger); background: var(--muted-surface); border-radius: 6px; padding: 9px; }

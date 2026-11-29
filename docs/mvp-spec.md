@@ -125,6 +125,8 @@ Copying does not complete a task. Completion is reversible. The app does not sim
 - All core actions work without a mouse. Controls have accessible names and visible focus states.
 - Offer System, Light, Dark, and Time of day appearance in Settings, defaulting to System and persisting changes immediately. System follows live desktop appearance changes. Time of day uses light from 07:00 to 19:00 and dark otherwise, based on local time, including in the image viewer. Use readable contrast and reduced-motion preferences, and keep the interface usable with display scaling and long text.
 
+- Group Settings into General, Updates, and Data, with search across all sections. Keep version, Quit, and feedback visible while the content scrolls. Update reminders and installation progress open Updates directly.
+
 ### Shortcut settings
 
 - Offer one configurable global shortcut to show or hide the window.
@@ -140,7 +142,7 @@ Copying does not complete a task. Completion is reversible. The app does not sim
 - Show saving and error states. A failed save keeps the unsaved content visible and recoverable; do not dismiss it or clear it as if the operation succeeded.
 - Preserve an unfinished capture draft across hide and clean restart. Persist draft changes with the same debounce, separately from saved items.
 - Treat committed SQLite transactions as authoritative; retain completed saves after a process crash. Edits within the debounce interval may be lost on abrupt termination.
-- Provide a settings action to open the data directory.
+- Provide a settings action to open the data directory. Allow selecting a new data folder with confirmation, a verified SQLite snapshot, and restart. Preserve the source database, refuse to overwrite destination Kopler data, persist the selection outside the moved database, and fail closed when a custom folder is unavailable.
 - Export all items and projects to a versioned JSON file, including task state, IDs, ordering timestamps, original text, and original PNG attachments. Image exports use format version 2; text-only exports retain version 1. Import both versions. Export excludes transient UI state, unfinished drafts, and shortcut settings.
 - Import that same format atomically after validation. Merge unseen IDs, skip identical records, and reject conflicting records without partial writes. Report imported/skipped counts or the reason for rejection.
 - Create a consistent database backup before a schema migration. On migration failure, preserve the original data and show a recovery action.

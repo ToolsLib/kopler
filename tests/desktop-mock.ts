@@ -68,7 +68,19 @@ export async function desktopMock(page: Page) {
         if (command === 'bootstrap') {
           const error=localStorage.getItem('test-bootstrap-error');
           if(error) throw error;
-          return { data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: 'isolated-test-data', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
+          return { data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: state.dataPath ?? 'isolated-test-data', canChangeDataLocation: localStorage.getItem('test-data-location-override') !== 'true', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
+        }
+        if (command === 'choose_data_directory') {
+          w.testNative.folderChoices = (w.testNative.folderChoices ?? 0) + 1;
+          return w.testNative.nextDataDirectory ?? null;
+        }
+        if (command === 'move_data_directory') {
+          w.testNative.dataMoves = (w.testNative.dataMoves ?? 0) + 1;
+          if (w.testNative.failDataMove) throw 'This folder already contains Kopler data. Nothing was overwritten.';
+          w.testNative.draftAtMove = structuredClone(state.draft);
+          w.testNative.itemsAtMove = structuredClone(state.items);
+          state.dataPath = args.directory;
+          w.testNative.finished = 'move-data'; persist(); return;
         }
         if (command === 'list_items') {
           const q = args.query;

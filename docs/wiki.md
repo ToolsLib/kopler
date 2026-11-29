@@ -31,7 +31,9 @@ Use the pencil icon to edit an item. Changes are saved automatically; the checkm
 
 Closing the main window hides Kopler. To exit completely, use **Settings → Quit Kopler** or the tray menu.
 
-In Settings, choose **System**, **Light**, **Dark**, or **Time of day** appearance. System follows your desktop's appearance. Time of day uses light from 07:00 to 19:00 and dark the rest of the day, based on your computer's local time. It switches both the main window and image viewer automatically.
+In **Settings → General**, choose **System**, **Light**, **Dark**, or **Time of day** appearance. System follows your desktop's appearance. Time of day uses light from 07:00 to 19:00 and dark the rest of the day, based on your computer's local time. It switches both the main window and image viewer automatically.
+
+Settings has **General**, **Updates**, and **Data** sections. Use **Search settings** to find options across all sections, including terms such as “theme”, “keyboard”, and “backup”. Press Escape to clear a search; press it again to close settings.
 
 ## Organizing notes and tasks
 
@@ -147,15 +149,23 @@ Launching Kopler again activates its existing instance. The `--toggle` argument 
 
 ## Backups and moving to another computer
 
-Open **Settings → Export JSON** to export saved notes, tasks, projects, and images. Transfer the file to another installation and use **Import JSON**.
+Open **Settings → Data → Export JSON** to export saved notes, tasks, projects, and images. Transfer the file to another installation and use **Import JSON**.
 
 Import merges new records, skips identical records, and rejects conflicting records without partially importing the file.
 
 Exports do not include unfinished drafts, keyboard shortcuts, or window settings. Save important draft content before exporting.
 
-For a full local backup, quit Kopler and copy its data directory. **Settings → Open data folder** shows its location. Local content is stored in a SQLite database, including image attachments.
+For a full local backup, quit Kopler and copy its data directory. **Settings → Data → Open data folder** shows its location. Local content is stored in a SQLite database, including image attachments.
 
 Storage and exported files are not encrypted. Protect backups as you would the original notes.
+
+### Choosing a different data folder
+
+Open **Settings → Data → Choose folder…**, select a folder without existing Kopler data, and confirm **Move and restart**. Kopler saves pending changes, copies and verifies the complete database, then restarts using the new location. Notes, tasks, images, drafts, and preferences are retained. The original database remains as a backup.
+
+The small `data-location.json` selection file and window geometry remain in Kopler's default application folder. Keep that configuration folder in place. If your chosen folder is on another drive, reconnect it before opening Kopler. An unavailable location shows recovery instead of creating an empty replacement database; **Try again** restarts Kopler and retries the location.
+
+When `KOPLER_DATA_DIR` is set, that explicit environment override takes priority and the location button is disabled for the session.
 
 ## Privacy and updates
 
@@ -165,7 +175,7 @@ Capturing, editing, and searching work offline.
 
 When automatic update checks are enabled, Kopler checks GitHub as soon as the app is ready at startup and every six hours. If an update is found, a small dialog offers **Update now** or **Not now**. Postponing keeps the update available in Settings without repeating the prompt for that version during the session. Package-managed builds offer **Download update** instead. Disable automatic checks in Settings if you prefer.
 
-To update manually, choose **Settings → Check for updates → Install and restart**. Kopler saves pending work and verifies the update package and its signed version before installation.
+To update manually, choose **Settings → Updates → Check for updates → Install and restart**. Kopler saves pending work and verifies the update package and its signed version before installation.
 
 Windows/macOS installations and Linux AppImages support in-app updates. Linux DEB installations use the package download instead. Versions earlier than 0.1.2 require a one-time manual installation of a newer release to obtain the updater.
 
@@ -191,7 +201,7 @@ Keep Kopler open and retain your draft. Check available disk space and access to
 
 ### Where are my notes stored?
 
-Open **Settings → Open data folder** to find the installation's data directory. Notes and images are stored locally in SQLite. Use JSON export for transferring saved content between installations.
+Open **Settings → Data → Open data folder** to find the installation's data directory. Notes and images are stored locally in SQLite. Use JSON export for transferring saved content between installations.
 
 ### Does Kopler sync between computers?
 

@@ -5,6 +5,7 @@ test.beforeEach(async ({page}) => { await desktopMock(page); await page.goto('/'
 
 test('manual checks report the actual app version, up-to-date state, and retry after a network failure', async ({page}) => {
   await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('tab', {name:'Updates',exact:true}).click();
   await expect(page.getByText('Kopler 0.1.2', {exact:true}).last()).toBeVisible();
   await page.evaluate(() => { (window as any).testNative.failUpdateCheck = true; });
   await page.getByRole('button', {name:'Check for updates',exact:true}).click();
@@ -44,6 +45,7 @@ test('startup offers Update now or Not now, respects dismissal, and the opt-out 
   await page.clock.fastForward(7 * 60 * 60 * 1000);
   expect(await page.evaluate(() => (window as any).testNative.updateChecks ?? 0)).toBe(0);
   await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('tab', {name:'Updates',exact:true}).click();
   await expect(page.getByRole('checkbox', {name:'Check for updates automatically'})).not.toBeChecked();
 });
 
@@ -70,6 +72,7 @@ test('signature or download failure retains the draft and permits retry', async 
   await page.getByLabel('Capture text').fill('Keep my unfinished prompt');
   await page.evaluate(() => { Object.assign((window as any).testNative,{availableUpdate:{version:'0.1.3',notes:'Next release'},failUpdateInstall:true}); });
   await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('tab', {name:'Updates',exact:true}).click();
   await page.getByRole('button', {name:'Check for updates',exact:true}).click();
   await page.getByRole('button', {name:'Install and restart',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('signature verification failed');
