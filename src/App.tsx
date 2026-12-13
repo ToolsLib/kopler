@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, ChevronRight, Clipboard, Copy, FileText, FolderOpen, Inbox, Keyboard, LoaderCircle, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, ChevronRight, Clipboard, Copy, FileText, FolderOpen, Inbox, Keyboard, LoaderCircle, LockKeyhole, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import { api, desktop } from './api';
 import { useAppearance } from './appearance';
 import { Dialog } from './components/Dialog';
+import { EncryptionSettings, ProtectionDialog, RecoveryCode, Unlock, type ProtectionMode } from './components/Encryption';
 import { SettingsDialog, type SettingsSection } from './components/SettingsDialog';
 import { SpaceTabs, spaceTabId } from './components/SpaceTabs';
 import { ImagePreview } from './components/ImagePreview';
@@ -12,7 +13,8 @@ import { clipboardImage, imageFileType } from './paste';
 import { PendingWrites } from './writes';
 import type { Bootstrap, Draft, Filter, ImageRef, Item, ItemInput, Project, Query, Theme } from './types';
 
-type Modal = { type: 'settings' } | { type: 'update' } | { type: 'move-data'; directory: string } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
+type Modal = { type: 'protect'; mode: ProtectionMode } | { type: 'recovery-code'; code: string } | { type: 'export' }
+  | { type: 'settings' } | { type: 'update' } | { type: 'move-data'; directory: string } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
 const MarkdownBody = lazy(() => import('./components/MarkdownBody').then(module => ({ default: module.MarkdownBody })));
 const blank: Draft = { body: '', kind: 'note', projectId: null, images: [] };
 const mac = /Mac/.test(navigator.platform);
@@ -21,6 +23,11 @@ const message = (error: unknown) => typeof error === 'string' ? error : error in
 const labelDate = (value: string) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 export function App() {
+  const [session, setSession] = useState(0);
+  return <Session key={session} reset={() => setSession(value => value + 1)} />;
+}
+
+function Session({reset}: {reset: () => void}) {
   const [initial, setInitial] = useState<Bootstrap | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [draft, setDraft] = useState<Draft>(blank);
@@ -51,7 +58,8 @@ export function App() {
   const [theme, setTheme] = useState<Theme>('system');
   useAppearance(theme);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(true);
-  const updates = useUpdates(!!initial, autoUpdateCheck, busy);
+  const [lockedWithEdits, setLockedWithEdits] = useState(false);
+  const updates = useUpdates(!!initial && !lockedWithEdits, autoUpdateCheck, busy);
   const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
   const captureRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
@@ -73,6 +81,8 @@ export function App() {
   const projectDeleteCancelRef = useRef<HTMLButtonElement>(null);
   const updateLaterRef = useRef<HTMLButtonElement>(null);
   const moveDataCancelRef = useRef<HTMLButtonElement>(null);
+  const exportCancelRef = useRef<HTMLButtonElement>(null);
+  const [lockRequested,setLockRequested] = useState(false);
   const promptedUpdates = useRef(new Set<string>());
   const actionLock = useRef(false);
   const copyLock = useRef(false);
@@ -98,13 +108,17 @@ export function App() {
     } finally { if (id === requestId.current) setLoading(false); }
   }, []);
 
-  const act = useCallback(async (action: () => Promise<void>) => {
+  const run = useCallback(async (action: () => Promise<void>) => {
     if (actionLock.current) return;
     actionLock.current = true; setBusy(true); setError(null);
-    try { await writes.current!.flush(); await action(); }
+    try { await action(); }
     catch (error) { setError(message(error)); }
     finally { actionLock.current = false; setBusy(false); }
   }, []);
+  const act = useCallback((action: () => Promise<void>) => run(async () => {
+    await writes.current!.flush();
+    await action();
+  }), [run]);
 
   useEffect(() => {
     const available = updates.available;
@@ -120,13 +134,37 @@ export function App() {
   }, [initial, fatal, autoUpdateCheck, updates.available, updates.checking, updates.progress, modal, busy]);
 
   const windowAction = useRef<(action: 'hide' | 'quit') => void>(() => {});
-  windowAction.current = action => { void act(async () => { await api.finish(action); }); };
+  windowAction.current = action => {
+    if (lockedWithEdits && action === 'quit') { setError('Unlock Kopler to save your changes before quitting.'); return; }
+    void (lockedWithEdits ? run : act)(() => api.finish(action));
+  };
   const windowError = useCallback((error: unknown) => setError(message(error)), []);
+  function lockData() {
+    void act(async () => { await api.lock(); reset(); });
+  }
+  useEffect(() => {
+    if (lockRequested && !busy && initial) {
+      setLockRequested(false);
+      if (initial.encrypted && !lockedWithEdits) void run(async () => {
+        try { await writes.current!.flush(); }
+        catch {
+          // Keep the failed write queue in memory behind the unlock screen.
+          await api.lock();
+          setModal(null);
+          setLockedWithEdits(true);
+          return;
+        }
+        await api.lock();
+        reset();
+      });
+    }
+  }, [lockRequested, busy, initial, lockedWithEdits, run]);
 
   useEffect(() => {
     if (!desktop) { setFatal('Run the desktop app to use your local notes. This browser preview has no access to desktop storage.'); return; }
     let alive = true;
     const actionListener = api.onAction(action => windowAction.current(action));
+    const lockListener = api.onSessionLock(() => setLockRequested(true));
     const focusListener = api.onFocus(() => { if (!document.querySelector('[role="dialog"]')) captureRef.current?.focus(); });
     void api.bootstrap().then(result => {
       if (!alive) return;
@@ -138,7 +176,7 @@ export function App() {
       setAutoUpdateCheck(result.autoUpdateCheck);
     }).catch(error => { if (alive) setFatal(message(error)); })
       .finally(() => { void Promise.all([actionListener, focusListener]).then(() => api.ready()).catch(error => setFatal(message(error))); });
-    return () => { alive = false; void actionListener.then(stop => stop()); void focusListener.then(stop => stop()); };
+    return () => { alive = false; void actionListener.then(stop => stop()); void focusListener.then(stop => stop()); void lockListener.then(stop => stop()); };
   }, []);
 
   useEffect(() => {
@@ -359,6 +397,34 @@ export function App() {
   function openSettings(section: SettingsSection = 'general') {
     void act(async () => { setShortcut(activeShortcut); setSettingsSection(section); setModal({ type: 'settings' }); });
   }
+  function returnToData() {
+    setError(null); setSettingsSection('data'); setModal({type:'settings'});
+  }
+  function protectData(password: string, current: string | null, renew: boolean) {
+    void act(async () => {
+      let code: string | null;
+      try { code = await api.protect(password, current, renew); }
+      catch (error) {
+        // A filesystem error after the database swap can leave the store closed.
+        // Show recovery instead of allowing edits against an unavailable store.
+        if (!initial?.encrypted) {
+          try { await api.bootstrap(); }
+          catch { setFatal('Encryption was interrupted. Restart Kopler to finish recovery using the password you just chose. Keep all files in your data folder.'); return; }
+        }
+        throw error;
+      }
+      setInitial(previous => previous && {...previous,encrypted:true});
+      if (code) setModal({type:'recovery-code',code});
+      else { returnToData(); setToast({text:'Password changed'}); }
+    });
+  }
+  function exportData() {
+    void act(async () => {
+      const count = await api.export();
+      if (modal?.type === 'export') returnToData();
+      if (count !== null) setToast({text:`Exported ${count} items`});
+    });
+  }
   async function chooseDataDirectory() {
     if (busy || choosingDataDirectory || !initial?.canChangeDataLocation) return;
     setChoosingDataDirectory(true);
@@ -387,7 +453,12 @@ export function App() {
   const dialogError = error && <p className="dialog-error" role="alert">{error}</p>;
   const notification = toast && (!toast.undo || !modal) && <div className={modal ? 'dialog-notification' : 'toast'} role="status"><Check size={14} /><span>{toast.text}</span>{toast.undo && <button onClick={() => { void act(async () => { await api.undo(toast.undo!); setToast({ text: 'Item restored' }); await reload(); }); }} disabled={busy}>Undo</button>}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setToast(null)}><X size={13} /></button></div>;
 
-  const titleBar = <TitleBar busy={busy} onClose={() => windowAction.current('hide')} onControl={action => { void act(async () => { await api.windowControl(action); }); }} onError={windowError} />;
+  const titleBar = <TitleBar busy={busy} onClose={() => windowAction.current('hide')} onControl={action => { void (lockedWithEdits ? run : act)(async () => { await api.windowControl(action); }); }} onError={windowError} />;
+  if (fatal === 'KOPLER_LOCKED' || lockedWithEdits) return <main className="app-shell">{titleBar}<Unlock busy={busy} run={run} error={dialogError} clearError={() => setError(null)} onQuit={() => windowAction.current('quit')} onUnlocked={() => {
+    if (!lockedWithEdits) { reset(); return; }
+    setLockedWithEdits(false);
+    void writes.current!.flush().catch(windowError);
+  }} /></main>;
   if (fatal) return <main className="app-shell">{titleBar}<section className="recovery"><div className="brand-mark">k</div><h1>{desktop ? 'Your notes need attention' : 'A little space for your thoughts'}</h1><p role="alert">{fatal}</p>
     {desktop && <><button className="primary" onClick={() => { void api.finish('restart').catch(error => setFatal(message(error))); }}>Try again</button><button onClick={() => { void api.openData().catch(error => setFatal(message(error))); }}>Open data folder</button><button onClick={() => { void api.finish('quit'); }}>Quit</button><p className="muted">Your database and migration backups stay in the data folder. Keep a copy before attempting recovery.</p></>}
   </section></main>;
@@ -453,11 +524,19 @@ export function App() {
       <div className="footer-actions">
         {updates.available && <button className="text-button update-available" disabled={busy} onClick={() => openSettings('updates')}>Update available</button>}
         <button className="shortcut-hint" onClick={() => openSettings()} disabled={busy} title="Configure shortcut"><Keyboard size={12} /><span>{shortcutError ? 'Set shortcut' : activeShortcut.replaceAll('+', ' + ')}</span></button>
+        {initial.encrypted && <button className="icon-button" aria-label="Lock Kopler" title="Lock Kopler" onClick={lockData} disabled={busy}><LockKeyhole size={14} /></button>}
         <button className="icon-button" aria-label="Settings" title="Settings" onClick={() => openSettings()} disabled={busy}><Settings size={15} /></button>
       </div>
     </footer>
 
     {!modal && notification}
+
+    {modal?.type === 'protect' && <ProtectionDialog mode={modal.mode} busy={busy} error={dialogError} onClose={returnToData} submit={protectData} />}
+    {modal?.type === 'recovery-code' && <RecoveryCode code={modal.code} onClose={returnToData} />}
+    {modal?.type === 'export' && <Dialog title="Export unencrypted JSON?" description="Anyone with this file can read the exported notes, tasks, projects and images." initialFocus={exportCancelRef} busy={busy} onClose={returnToData}>
+      {dialogError}<div className="dialog-footer"><button ref={exportCancelRef} disabled={busy} onClick={returnToData}>Cancel</button>
+        <button className="primary" disabled={busy} onClick={exportData}>Export unencrypted JSON</button></div>
+    </Dialog>}
 
     {modal?.type === 'move-data' && <Dialog title="Move your data?" description="Kopler will copy your saved data to this folder and restart. Your original database will be kept as a backup."
       busy={busy} initialFocus={moveDataCancelRef} onClose={() => { setSettingsSection('data'); setModal({type:'settings'}); }}>
@@ -503,11 +582,14 @@ export function App() {
         onAutomatic={enabled => { void act(async () => { await api.autoUpdateCheck(enabled); setAutoUpdateCheck(enabled); }); }}
         onInstall={() => { void act(async () => { await updates.install(); }); }} onError={windowError} />
         ) },
+        { id: 'encryption', section: 'data', title: 'Local encryption', keywords: 'protect security password privacy recovery code lock unlock sqlcipher', content: (
+          <EncryptionSettings encrypted={initial.encrypted} busy={busy} lock={lockData} show={mode => {setError(null); setModal({type:'protect',mode});}} />
+        ) },
         { id: 'backup', section: 'data', title: 'Keep a copy', keywords: 'backup restore export import JSON notes projects merge', content: (
-          <div className="settings-section"><h3>Keep a copy</h3><p className="field-help">Export notes and projects, or merge a previous export. Conflicting imports leave your data unchanged.</p><div className="button-row"><button disabled={busy} onClick={() => { void act(async () => { const count = await api.export(); if (count !== null) setToast({ text: `Exported ${count} items` }); }); }}><ArrowUpFromLine size={14} /> Export JSON</button><button disabled={busy} onClick={() => { void act(async () => { const result = await api.import(); if (result) { const state = await api.bootstrap(); setProjects(state.data.projects); await reload(); setToast({ text: `${result.imported} imported, ${result.skipped} already present` }); } }); }}><ArrowDownToLine size={14} /> Import JSON</button></div></div>
+          <div className="settings-section"><h3>Keep a copy</h3><p className="field-help">Export notes and projects, or merge a previous export. Conflicting imports leave your data unchanged.</p><div className="button-row"><button disabled={busy} onClick={() => { if (initial.encrypted) setModal({type:'export'}); else exportData(); }}><ArrowUpFromLine size={14} /> Export JSON</button><button disabled={busy} onClick={() => { void act(async () => { const result = await api.import(); if (result) { const state = await api.bootstrap(); setProjects(state.data.projects); await reload(); setToast({ text: `${result.imported} imported, ${result.skipped} already present` }); } }); }}><ArrowDownToLine size={14} /> Import JSON</button></div></div>
         ) },
         { id: 'storage', section: 'data', title: 'Local data', keywords: 'storage directory folder path location move choose change relocate privacy encryption password', content: (
-          <div className="settings-section"><h3>Local data</h3><p className="data-path">{initial.dataPath}</p><p className="field-help">Storage and exports are not encrypted. Keep confidential credentials in a password manager.</p>
+          <div className="settings-section"><h3>Local data</h3><p className="data-path">{initial.dataPath}</p><p className="field-help">{initial.encrypted ? 'Database encrypted. JSON exports are unencrypted.' : 'Storage and exports are not encrypted. Keep confidential credentials in a password manager.'}</p>
             <div className="button-row"><button disabled={busy || choosingDataDirectory} onClick={() => { void act(async () => { await api.openData(); }); }}><FolderOpen size={14} /> Open data folder</button>
               <button disabled={busy || choosingDataDirectory || !initial.canChangeDataLocation} onClick={() => { void chooseDataDirectory(); }}>{choosingDataDirectory ? 'Choosing…' : 'Choose folder…'}</button></div>
             <p className="field-help">{initial.canChangeDataLocation ? 'Choose a different folder for your data. Kopler will copy it and restart; the original database is kept as a backup.' : 'The data location is controlled by KOPLER_DATA_DIR for this session.'}</p>

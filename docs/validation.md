@@ -1,5 +1,11 @@
 # MVP validation
 
+## Local encryption — 13 December 2026
+
+The Windows upgrade check used the executable extracted from the checksum-verified v0.1.8 installer and a disposable `KOPLER_DATA_DIR`. The old app saved a completed task with a PNG and an unfinished draft. The new debug build opened them without prompting for encryption. After enabling encryption, manual lock blocked native list requests. A fresh process rejected a wrong password and accepted the recovery code to set a new one. The task, completion, image reference and draft survived. Remembering the device allowed a new process to unlock via Windows Credential Manager. A simulated Windows session lock message sent to that test window locked Kopler and the next launch required a password.
+
+All 25 core Rust tests, 57 Edge interface tests, three pending-write tests and seven release-tool tests passed. Rust formatting, strict Clippy and the Windows debug build passed. Tests cover a blocked conversion with a live SQLite reader, pending key files on both sides of the database replacement, password and recovery changes, database and WAL marker checks, missing or damaged files, encrypted folder moves, and an autosave failure during lock. Physical power loss, actual desktop locking and native macOS/Linux encryption flows remain untested. These checks do not constitute a cryptographic audit.
+
 ## Signed updates — 26 November 2026
 
 Version 0.1.2 introduces automatic GitHub Release checks, a persisted opt-out, manual checks, available-update notification, progress, and explicit installation/restart. Installation flushes pending writes first and leaves edits/drafts available after save or download failures. Linux package-managed builds offer a release download instead of self-installation. The opt-out is stored in its own settings record, preserving the existing preferences JSON for older installations. Self-installation requires an actual supported bundle type; an inherited APPIMAGE environment variable cannot enable it for DEB, RPM, or unpackaged binaries.

@@ -1,6 +1,6 @@
 [package]
 name = "kopler"
-version = "0.1.8"
+version = "0.1.9"
 description = "A small local desktop scratchpad for notes and next steps"
 edition = "2021"
 rust-version = "1.90"
@@ -12,7 +12,7 @@ crate-type = ["lib"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-clipboard-manager", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater", "dep:webview2-com", "dep:windows-core", "dep:clipboard-win", "dep:raw-window-handle", "dep:x11rb"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-clipboard-manager", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater", "dep:webview2-com", "dep:windows-core", "dep:clipboard-win", "dep:raw-window-handle", "dep:x11rb", "dep:keyring", "dep:windows-sys"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
@@ -20,7 +20,15 @@ tauri-build = { version = "2", features = [], optional = true }
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup"] }
+argon2 = { version = "0.5", features = ["zeroize"] }
+chacha20poly1305 = "0.10"
+zeroize = "1"
+getrandom = "0.3"
+hkdf = "0.12"
+sha2 = "0.10"
+keyring = { version = "3.6", optional = true, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+tempfile = "3"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 unicode-casefold = "0.2"
@@ -36,6 +44,8 @@ tauri-plugin-window-state = { version = "2", optional = true }
 tauri-plugin-updater = { version = "2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", optional = true, features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_RemoteDesktop"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 webview2-com = { version = "0.39", optional = true }
 windows-core = { version = "0.62", optional = true }
 clipboard-win = { version = "5.4", optional = true }
@@ -44,8 +54,11 @@ clipboard-win = { version = "5.4", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
 x11rb = { version = "0.13", optional = true }
 
-[dev-dependencies]
-tempfile = "3"
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1

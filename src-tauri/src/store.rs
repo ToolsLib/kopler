@@ -1,4 +1,5 @@
 use crate::images::{self, ImageData, ImageRef, PreparedImage};
+use crate::vault::{self, Envelope, Key};
 use chrono::{SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -252,8 +253,14 @@ struct Undo {
     item: Item,
     until: Instant,
 }
+struct Unlocked {
+    master: Key,
+    envelope: Envelope,
+}
+
 pub struct Store {
     conn: Connection,
+    unlocked: Option<Unlocked>,
     undo: HashMap<String, Undo>,
     pub directory: PathBuf,
 }
@@ -285,9 +292,126 @@ const ITEM_COLUMNS: &str =
     "id, project_id, kind, body, completed_at, created_at, updated_at, images";
 
 impl Store {
+    pub fn encrypted(&self) -> bool {
+        self.unlocked.is_some()
+    }
+
+    pub(crate) fn checked_envelope(&self) -> Result<Envelope> {
+        let keys = Envelope::read(&self.directory)?;
+        if self.unlocked.as_ref().map(|u| &u.envelope) != Some(&keys) {
+            return Err(
+                "The key file has changed. Check your data folder before continuing.".into(),
+            );
+        }
+        Ok(keys)
+    }
+
+    #[cfg(feature = "desktop")]
+    pub(crate) fn envelope_mut(&mut self) -> Result<&mut Envelope> {
+        self.unlocked
+            .as_mut()
+            .map(|u| &mut u.envelope)
+            .ok_or_else(|| "Encryption is off.".into())
+    }
+
+    pub fn unlock(dir: &Path, password: &str) -> Result<Self> {
+        let envelope = Envelope::read(dir)?;
+        Self::open_with_key(dir, envelope.unlock(password)?, envelope)
+    }
+
+    pub fn reset_password(dir: &Path, code: &str, password: &str) -> Result<Self> {
+        let envelope = Envelope::read(dir)?;
+        let master = envelope.recover(code)?;
+        let mut store = Self::open_with_key(dir, master, envelope)?;
+        let unlocked = store.unlocked.as_mut().ok_or(vault::LOCKED)?;
+        unlocked
+            .envelope
+            .change_password(&unlocked.master, password)?;
+        unlocked.envelope.save(&dir.join(vault::KEYS), true)?;
+        Ok(store)
+    }
+
+    pub fn change_password(&mut self, current: &str, password: &str) -> Result<()> {
+        let mut envelope = self.checked_envelope()?;
+        let master = envelope.unlock(current)?;
+        envelope.change_password(&master, password)?;
+        envelope.save(&self.directory.join(vault::KEYS), true)?;
+        self.unlocked.as_mut().ok_or(vault::LOCKED)?.envelope = envelope;
+        Ok(())
+    }
+
+    pub fn renew_recovery(&mut self, password: &str) -> Result<String> {
+        let master = self.checked_envelope()?.unlock(password)?;
+        let (envelope, code) = Envelope::create(password, &master)?;
+        envelope.save(&self.directory.join(vault::KEYS), true)?;
+        self.unlocked.as_mut().ok_or(vault::LOCKED)?.envelope = envelope;
+        Ok(code)
+    }
+
+    // Called with exclusive ownership of the live store. Keep the original file
+    // authoritative until the verified copy and its key envelope are durable.
+    pub fn enable_encryption(slot: &mut Result<Self>, password: &str) -> Result<String> {
+        let store = slot.as_mut().map_err(|e| e.clone())?;
+        let dir = store.directory.clone();
+        if store.encrypted() || vault::is_locked(&dir)? {
+            return Err("Encryption is already enabled.".into());
+        }
+        let master = vault::new_master()?;
+        let (envelope, code) = Envelope::create(password, &master)?;
+        let db = dir.join(vault::DB);
+        let pending = dir.join(vault::PENDING);
+        let staged = tempfile::Builder::new()
+            .prefix(".kopler-encrypt-")
+            .tempfile_in(&dir)
+            .map_err(|_| "Could not create an encrypted copy.")?
+            .into_temp_path();
+        vault::encrypted_copy(&store.conn, &staged, &master)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&staged)
+            .and_then(|f| f.sync_all())
+            .map_err(|_| "Could not save the encrypted copy.")?;
+        // Checkpoint and retire old WAL files before replacing the main file.
+        let mode: String = store
+            .conn
+            .query_row("PRAGMA journal_mode=DELETE", [], |r| r.get(0))
+            .map_err(db_error)?;
+        if mode != "delete" {
+            return Err("Close any other programs using this database and try again.".into());
+        }
+        envelope.save(&pending, false)?;
+        let staged_keys = Envelope::read_file(&pending)?;
+        if staged_keys != envelope
+            || staged_keys.unlock(password)? != master
+            || staged_keys.recover(&code)? != master
+        {
+            return Err(
+                "Could not verify the saved keys. Your original database is unchanged.".into(),
+            );
+        }
+        drop(std::mem::replace(slot, Err(vault::LOCKED.into())));
+        if staged.persist(&db).is_err() {
+            *slot = Self::open(&dir);
+            return Err("Could not switch databases. Your original database is unchanged.".into());
+        }
+        vault::sync_directory(&dir)?;
+        vault::is_locked(&dir)?;
+        *slot = Self::open_with_key(&dir, master, envelope);
+        slot.as_ref().map_err(Clone::clone)?;
+        Ok(code)
+    }
+
+    pub(crate) fn open_with_key(directory: &Path, master: Key, envelope: Envelope) -> Result<Self> {
+        let conn = vault::open_existing(&directory.join(vault::DB), &master, false)?;
+        Self::initialize(directory, conn, true, Some(Unlocked { master, envelope }))
+    }
+
     pub(crate) fn snapshot_to(&self, path: &Path) -> Result<()> {
+        if let Some(unlocked) = &self.unlocked {
+            return vault::encrypted_copy(&self.conn, path, &unlocked.master);
+        }
         self.conn
-            .backup("main", path, None)
+            .backup("main", path, rusqlite::backup::NO_PROGRESS)
             .map_err(|_| "Could not copy your data. The original is unchanged.")?;
         let copy = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .map_err(|_| "Could not verify the copied data.")?;
@@ -305,9 +429,23 @@ impl Store {
     pub fn open(directory: &Path) -> Result<Self> {
         std::fs::create_dir_all(directory)
             .map_err(|_| "Could not create the local data directory.")?;
-        let path = directory.join("kopler.sqlite3");
+        if vault::is_locked(directory)? {
+            return Err(vault::LOCKED.into());
+        }
+        let path = directory.join(vault::DB);
         let existing = path.metadata().map(|m| m.len() > 0).unwrap_or(false);
-        let mut conn = Connection::open(&path).map_err(db_error)?;
+        let conn = Connection::open(&path).map_err(db_error)?;
+        Self::initialize(directory, conn, existing, None)
+    }
+
+    fn initialize(
+        directory: &Path,
+        mut conn: Connection,
+        existing: bool,
+        unlocked: Option<Unlocked>,
+    ) -> Result<Self> {
+        conn.pragma_update(None, "temp_store", "MEMORY")
+            .map_err(db_error)?;
         conn.busy_timeout(Duration::from_secs(5))
             .map_err(db_error)?;
         conn.pragma_update(None, "foreign_keys", "ON")
@@ -324,9 +462,15 @@ impl Store {
                     "kopler.pre-v{SCHEMA_VERSION}.{}.sqlite3",
                     Uuid::new_v4()
                 ));
-                conn.backup("main", &backup, None).map_err(|_| {
+                if let Some(keys) = &unlocked {
+                    vault::encrypted_copy(&conn, &backup, &keys.master)?;
+                    keys.envelope
+                        .save(&backup.with_extension("keys.json"), false)?;
+                } else {
+                    conn.backup("main", &backup, rusqlite::backup::NO_PROGRESS).map_err(|_| {
                     "Could not create a migration backup. The original database is preserved."
                 })?;
+                }
             }
             let tx = conn.transaction().map_err(db_error)?;
             if version == 0 {
@@ -374,10 +518,13 @@ impl Store {
             .map_err(db_error)?;
         // Let the OS share file-backed pages instead of repeatedly copying search scans
         // through SQLite's private page cache. This does not reserve 64 MiB up front.
-        conn.pragma_update(None, "mmap_size", 64_i64 * 1024 * 1024)
-            .map_err(db_error)?;
+        if unlocked.is_none() {
+            conn.pragma_update(None, "mmap_size", 64_i64 * 1024 * 1024)
+                .map_err(db_error)?;
+        }
         let store = Self {
             conn,
+            unlocked,
             undo: HashMap::new(),
             directory: directory.to_path_buf(),
         };
@@ -541,7 +688,7 @@ impl Store {
         let search = fold(&query.search);
         let where_clause =
             format!("WHERE {scope} AND {filter} AND (?3='' OR instr(search_body,?3)>0)");
-        let total: usize = self
+        let total: i64 = self
             .conn
             .query_row(
                 &format!("SELECT count(*) FROM items {where_clause}"),
@@ -563,7 +710,10 @@ impl Store {
             .map_err(db_error)?
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(db_error)?;
-        Ok(Page { items, total })
+        Ok(Page {
+            items,
+            total: total as usize,
+        })
     }
     pub fn item(&self, id: &str) -> Result<Item> {
         self.conn

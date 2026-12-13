@@ -186,7 +186,7 @@ No clipboard polling or periodic database refreshes while idle. Opening and usin
 - Treat all captured/imported text as untrusted content. Render it as text; do not execute HTML, scripts, shell commands, or embedded instructions.
 - Bundle interface assets locally and restrict Tauri capabilities to the commands and plugins the app needs.
 - Logs must not contain item bodies, clipboard contents, or drafts.
-- Local storage and exports are not encrypted by the MVP. Do not claim secure deletion or position the app as a password vault.
+- Local database encryption is opt-in. JSON exports remain unencrypted and require confirmation when encryption is active. Do not claim secure deletion or position the app as a password vault.
 
 ## Platform support and delivery
 

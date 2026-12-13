@@ -2,6 +2,7 @@ use crate::images::{self, ImageRef};
 use crate::store::{
     self, Bootstrap, Draft, Export, ImportReport, Item, ItemInput, Page, Project, Query, Store,
 };
+use crate::vault::{self, Envelope};
 use chrono::{Local, Timelike};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -22,6 +23,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+use zeroize::Zeroizing;
 
 struct AppState {
     store: Mutex<store::Result<Store>>,
@@ -38,13 +40,23 @@ async fn database<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&mut Store) -> store::Result<T> + Send + 'static,
 ) -> store::Result<T> {
+    with_storage(app, move |slot, _| {
+        f(slot.as_mut().map_err(|error| error.clone())?)
+    })
+    .await
+}
+
+async fn with_storage<T: Send + 'static>(
+    app: AppHandle,
+    f: impl FnOnce(&mut store::Result<Store>, &std::path::Path) -> store::Result<T> + Send + 'static,
+) -> store::Result<T> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let mut guard = state
             .store
             .lock()
             .map_err(|_| "Storage is unavailable. Restart the app.")?;
-        f(guard.as_mut().map_err(|error| error.clone())?)
+        f(&mut guard, &state.directory)
     })
     .await
     .map_err(|_| "The storage operation was interrupted.".to_string())?
@@ -53,6 +65,7 @@ async fn database<T: Send + 'static>(
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct InitialState {
+    encrypted: bool,
     data: Bootstrap,
     shortcut_error: Option<String>,
     wayland: bool,
@@ -177,8 +190,8 @@ async fn open_external_url(app: AppHandle, url: String) -> store::Result<()> {
 
 #[tauri::command]
 async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
-    let (data, auto_update_check) = database(app.clone(), |db| {
-        Ok((db.bootstrap()?, db.auto_update_check()?))
+    let (data, auto_update_check, encrypted) = database(app.clone(), |db| {
+        Ok((db.bootstrap()?, db.auto_update_check()?, db.encrypted()))
     })
     .await?;
     let state = app.state::<AppState>();
@@ -188,6 +201,7 @@ async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
         .map_err(|_| "Shortcut state unavailable.")?
         .clone();
     Ok(InitialState {
+        encrypted,
         data,
         shortcut_error,
         wayland: wayland(),
@@ -198,6 +212,169 @@ async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
         can_install_updates: crate::updates::can_install(),
         auto_update_check,
     })
+}
+
+fn main_only(window: &tauri::WebviewWindow) -> store::Result<()> {
+    if window.label() != "main" {
+        return Err("Use the main Kopler window.".into());
+    }
+    Ok(())
+}
+
+fn open_on_startup(dir: &std::path::Path) -> store::Result<Store> {
+    match Store::open(dir) {
+        Err(e) if e == vault::LOCKED => {
+            let keys = Envelope::read(dir)?;
+            let key = keys.remembered_key().ok_or(e)?;
+            Store::open_with_key(dir, key, keys)
+        }
+        other => other,
+    }
+}
+
+#[tauri::command]
+async fn unlock_data(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    password: String,
+    recovery: Option<String>,
+    remember: bool,
+) -> store::Result<()> {
+    main_only(&window)?;
+    let password = Zeroizing::new(password);
+    let recovery = recovery.map(Zeroizing::new);
+    let preferences = with_storage(app.clone(), move |slot, dir| {
+        if !matches!(slot,Err(e) if e==vault::LOCKED) {
+            return Err("This database is not locked.".into());
+        }
+        #[cfg(windows)]
+        LOCK_REQUEST.fetch_add(1, Ordering::SeqCst);
+        let store = if let Some(code) = recovery {
+            let keys = Envelope::read(dir)?;
+            let store = Store::reset_password(dir, &code, &password)?;
+            if keys.remembered {
+                let _ = keys
+                    .credential()
+                    .and_then(|entry| entry.delete_credential());
+            }
+            store
+        } else {
+            let mut store = Store::unlock(dir, &password)?;
+            let keys = store.envelope_mut()?;
+            if remember {
+                keys.remember(dir, &password)?;
+            } else {
+                keys.forget(dir)?;
+            }
+            store
+        };
+        let preferences = store.preferences()?;
+        *slot = Ok(store);
+        Ok(preferences)
+    })
+    .await?;
+    app.set_theme(native_theme(preferences.theme));
+    if !wayland() {
+        let result = set_shortcut(app.clone(), preferences.shortcut).await;
+        if let Ok(mut error) = app.state::<AppState>().shortcut_error.lock() {
+            *error = result.err();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn protect_data(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    password: String,
+    current: Option<String>,
+    renew: bool,
+) -> store::Result<Option<String>> {
+    main_only(&window)?;
+    let password = Zeroizing::new(password);
+    let current = current.map(Zeroizing::new);
+    with_storage(app, move |slot, _| {
+        if !renew && current.is_none() {
+            return Store::enable_encryption(slot, &password).map(Some);
+        }
+        let store = slot.as_mut().map_err(|e| e.clone())?;
+        let keys = store.envelope_mut()?.clone();
+        let result = if renew {
+            Some(store.renew_recovery(&password)?)
+        } else {
+            store.change_password(&current.ok_or("Enter your current password.")?, &password)?;
+            None
+        };
+        if keys.remembered {
+            let _ = keys
+                .credential()
+                .and_then(|entry| entry.delete_credential());
+        }
+        Ok(result)
+    })
+    .await
+}
+
+// A hidden WebView can be suspended. Give the editor a chance to flush, then
+// enforce the lock from Rust if the frontend has not acknowledged it.
+#[cfg(windows)]
+static LOCK_REQUEST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(windows)]
+pub(crate) fn request_session_lock(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if let Ok(store) = state.store.try_lock() {
+        if !store.as_ref().is_ok_and(Store::encrypted) {
+            return;
+        }
+    }
+    let request = LOCK_REQUEST.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = app.emit_to("main", "session-lock", ());
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = tauri::async_runtime::spawn_blocking(|| {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        })
+        .await;
+        if close_encrypted_store(app.clone(), Some(request))
+            .await
+            .is_ok()
+        {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.reload();
+            }
+        }
+    });
+}
+
+async fn close_encrypted_store(app: AppHandle, request: Option<u64>) -> store::Result<()> {
+    with_storage(app.clone(), move |slot, dir| {
+        #[cfg(windows)]
+        if request.is_some_and(|id| id != LOCK_REQUEST.load(Ordering::SeqCst)) {
+            return Err("Lock already handled.".into());
+        }
+        #[cfg(not(windows))]
+        let _ = request;
+        let keys = slot.as_mut().map_err(|e| e.clone())?.envelope_mut()?;
+        // A missing drive or key file must never leave the live database unlocked.
+        let _ = keys.forget(dir);
+        *slot = Err(vault::LOCKED.into());
+        #[cfg(windows)]
+        LOCK_REQUEST.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    })
+    .await?;
+    if let Some(viewer) = app.get_webview_window("image-viewer") {
+        let _ = viewer.destroy();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn lock_data(app: AppHandle, window: tauri::WebviewWindow) -> store::Result<()> {
+    main_only(&window)?;
+    close_encrypted_store(app, None).await
 }
 #[tauri::command]
 async fn list_items(app: AppHandle, query: Query) -> store::Result<Page> {
@@ -511,6 +688,18 @@ async fn export_data(app: AppHandle) -> store::Result<Option<usize>> {
             Some(extension) if extension.eq_ignore_ascii_case("json") => {}
             _ => return Err("Choose a .json filename for the export.".into()),
         }
+        if path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|name| {
+                let name = name.to_ascii_lowercase();
+                name.ends_with(".keys.json") || name == crate::data_location::LOCATION_FILE
+            })
+        {
+            return Err(
+                "That filename is reserved for Kopler data. Choose another filename.".into(),
+            );
+        }
         let temp = path.with_file_name(format!(".kopler-export-{}.tmp", uuid::Uuid::new_v4()));
         let result = (|| {
             let mut file = std::fs::OpenOptions::new()
@@ -747,8 +936,9 @@ fn toggle_main(app: &AppHandle) {
 
 #[tauri::command]
 fn ready(app: AppHandle) {
-    app.state::<AppState>().ready.store(true, Ordering::Relaxed);
-    show_main(&app);
+    if !app.state::<AppState>().ready.swap(true, Ordering::Relaxed) {
+        show_main(&app);
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -860,7 +1050,7 @@ pub fn run() {
             let can_change_data_location=override_path.is_none();
             let location=crate::data_location::resolve(&default_directory,override_path);
             let directory=location.directory;
-            let store=match location.error {Some(error)=>Err(error),None=>Store::open(&directory)};
+            let store=match location.error {Some(error)=>Err(error),None=>open_on_startup(&directory)};
             let preferences=store.as_ref().ok().and_then(|db|db.preferences().ok()).unwrap_or_default();
             app.set_theme(native_theme(preferences.theme));
             let shortcut=preferences.shortcut;
@@ -898,6 +1088,10 @@ pub fn run() {
                 app.state::<AppState>().tray_available.store(tray.is_ok(),Ordering::Relaxed);
             }
             if let Some(window)=app.get_webview_window("main") {
+                #[cfg(windows)]
+                if !crate::win_session::listen(&window) {
+                    eprintln!("Windows session notifications unavailable. Use Lock now to lock Kopler.");
+                }
                 let handle=app.handle().clone();
                 let resource_window=window.clone();
                 window.on_window_event(move |event| {
@@ -912,7 +1106,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,choose_data_directory,move_data_directory,open_data_directory,ready,window_state,window_control,finish_window_action])
+        .invoke_handler(tauri::generate_handler![unlock_data,protect_data,lock_data,crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,choose_data_directory,move_data_directory,open_data_directory,ready,window_state,window_control,finish_window_action])
         .build(tauri::generate_context!())
         .expect("Could not initialize the desktop application");
     application.run(|app, event| {

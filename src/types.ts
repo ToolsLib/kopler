@@ -14,6 +14,7 @@ export interface Project { id: string; name: string; createdAt: string }
 export interface Draft { body: string; kind: Kind; projectId: string | null; images?: ImageRef[] }
 export interface Preferences { shortcut: string; projectId: string | null; filter: Filter; theme: Theme }
 export interface Bootstrap {
+  encrypted: boolean;
   data: { projects: Project[]; draft: Draft; preferences: Preferences };
   shortcutError: string | null; wayland: boolean; trayAvailable: boolean; dataPath: string;
   appVersion: string; canInstallUpdates: boolean; autoUpdateCheck: boolean;

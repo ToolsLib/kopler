@@ -1,4 +1,5 @@
 use crate::store::{Result, Store};
+use crate::vault;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -7,11 +8,13 @@ use std::{
 };
 
 pub const LOCATION_FILE: &str = "data-location.json";
-const DATABASE_FILES: [&str; 4] = [
+const DATABASE_FILES: [&str; 6] = [
     "kopler.sqlite3",
     "kopler.sqlite3-wal",
     "kopler.sqlite3-shm",
     "kopler.sqlite3-journal",
+    vault::KEYS,
+    vault::PENDING,
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -88,6 +91,7 @@ pub fn migrate(store: &Store, default: &Path, destination: &Path) -> Result<()> 
     let temporary = default.join(format!(".data-location-{}.tmp", uuid::Uuid::new_v4()));
     let database = target.join(DATABASE_FILES[0]);
     let mut created = false;
+    let mut keys_created = false;
     let result = (|| -> Result<()> {
         let mut configuration = fs::OpenOptions::new()
             .write(true)
@@ -115,6 +119,14 @@ pub fn migrate(store: &Store, default: &Path, destination: &Path) -> Result<()> 
         created = true;
         drop(reserved);
         store.snapshot_to(&database)?;
+        if store.encrypted() {
+            let keys = store.checked_envelope()?;
+            keys.save(&target.join(vault::KEYS), false)?;
+            keys_created = true;
+            if vault::Envelope::read(&target)? != keys {
+                return Err("Could not verify the copied key file.".into());
+            }
+        }
         fs::OpenOptions::new()
             .write(true)
             .open(&database)
@@ -136,7 +148,10 @@ pub fn migrate(store: &Store, default: &Path, destination: &Path) -> Result<()> 
     })();
     let _ = fs::remove_file(&temporary);
     if result.is_err() && created {
-        for name in DATABASE_FILES {
+        if keys_created {
+            let _ = fs::remove_file(target.join(vault::KEYS));
+        }
+        for name in &DATABASE_FILES[..4] {
             let _ = fs::remove_file(target.join(name));
         }
     }

@@ -147,6 +147,23 @@ The built-in global shortcut uses X11. On Wayland, configure a desktop shortcut 
 
 Launching Kopler again activates its existing instance. The `--toggle` argument toggles visibility.
 
+## Local encryption
+
+Kopler keeps working as usual after an update. Encryption is off until you enable it.
+
+1. For a backup before converting, open **Settings → Data → Open data folder**, quit Kopler and copy the whole folder somewhere secure. This copy is unencrypted.
+2. Reopen Kopler and choose **Settings → Data → Enable encryption**. Leave enough free space for a second copy of your database.
+3. Enter a password of at least 12 characters twice. Kopler saves pending edits and verifies an encrypted copy before switching over. Your existing projects, tasks, notes, images, drafts and preferences stay in place.
+4. Save the recovery code separately, for example in a password manager. Anyone with this code and the data folder can read your notes.
+
+Use **Settings → Data → Lock now** when stepping away. Hiding the window keeps Kopler unlocked. Windows also requests a lock when you lock your desktop. On macOS and Linux, lock Kopler manually.
+
+By default, you enter your password after restarting. **Remember on this device** allows your signed-in desktop account to unlock Kopler automatically using the system credential store. Locking Kopler clears this choice. If the credential store is unavailable, leave the box unchecked.
+
+If you forget the password, choose **Use recovery code** on the unlock screen and set a new password. If you still know the password, you can change it or replace a missing code under **Settings → Data**. Protect old copies of the key file as well. A previous code or password can still work with its corresponding key file.
+
+**Keep both `kopler.sqlite3` and `kopler.keys.json`.** The recovery code cannot replace a missing key file. Losing both your password and recovery code can permanently lock you out. Earlier versions through 0.1.8 cannot open encrypted data.
+
 ## Backups and moving to another computer
 
 Open **Settings → Data → Export JSON** to export saved notes, tasks, projects, and images. Transfer the file to another installation and use **Import JSON**.
@@ -157,7 +174,9 @@ Exports do not include unfinished drafts, keyboard shortcuts, or window settings
 
 For a full local backup, quit Kopler and copy its data directory. **Settings → Data → Open data folder** shows its location. Local content is stored in a SQLite database, including image attachments.
 
-Storage and exported files are not encrypted. Protect backups as you would the original notes.
+An encrypted backup must include the matching key file. For a schema backup called `kopler.pre-v….sqlite3`, preserve the matching `kopler.pre-v….keys.json` too. Restore both files together under their usual names in a separate folder with Kopler closed.
+
+JSON exports are always unencrypted. Kopler asks for confirmation before exporting from an encrypted database. Enabling encryption leaves previous folders, backups and exports untouched.
 
 ### Choosing a different data folder
 
@@ -179,7 +198,7 @@ To update manually, choose **Settings → Updates → Check for updates → Inst
 
 Windows/macOS installations and Linux AppImages support in-app updates. Linux DEB installations use the package download instead. Versions earlier than 0.1.2 require a one-time manual installation of a newer release to obtain the updater.
 
-Local storage is not encrypted. Kopler is not intended as a password vault.
+Optional local encryption protects the database on disk. It does not protect your clipboard, an unlocked app or old copies of your data. Use a password manager for credentials.
 
 ## Troubleshooting and known limitations
 

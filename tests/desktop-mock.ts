@@ -65,10 +65,23 @@ export async function desktopMock(page: Page) {
           w.testNative.emit('window-state', w.testNative.window);
           return w.testNative.window;
         }
+        if (command === 'protect_data') {
+          state.encrypted = true;
+          persist();
+          return args.current ? null : 'K1-mock-recovery-code';
+        }
+        if (command === 'lock_data') { w.testNative.locked = true; return; }
+        if (command === 'unlock_data') {
+          if (args.password === 'wrong' || (args.recovery && args.recovery !== 'K1-mock-recovery-code')) throw 'Incorrect password or recovery code.';
+          w.testNative.locked = false;
+          w.testNative.remember = args.remember;
+          return;
+        }
         if (command === 'bootstrap') {
+          if (w.testNative.locked) throw 'KOPLER_LOCKED';
           const error=localStorage.getItem('test-bootstrap-error');
           if(error) throw error;
-          return { data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: state.dataPath ?? 'isolated-test-data', canChangeDataLocation: localStorage.getItem('test-data-location-override') !== 'true', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
+          return { encrypted: !!state.encrypted, data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: state.dataPath ?? 'isolated-test-data', canChangeDataLocation: localStorage.getItem('test-data-location-override') !== 'true', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
         }
         if (command === 'choose_data_directory') {
           w.testNative.folderChoices = (w.testNative.folderChoices ?? 0) + 1;

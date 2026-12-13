@@ -37,6 +37,11 @@ coverage/
 *.sqlite-shm
 *.sqlite3-wal
 *.sqlite3-shm
+*.sqlite3-journal
+kopler*.keys.json
+.kopler.keys.pending
+.kopler-encrypt-*
+kopler-export*.json
 *.db
 *.db-wal
 *.db-shm

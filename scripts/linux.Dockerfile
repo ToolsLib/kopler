@@ -1,7 +1,7 @@
 FROM rust:1.97.1-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-    librsvg2-dev libssl-dev libxdo-dev patchelf xvfb dbus-x11 xdotool openbox procps \
+    librsvg2-dev libssl-dev libdbus-1-dev libxdo-dev patchelf xvfb dbus-x11 xdotool openbox procps \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /work
 COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node

@@ -5,6 +5,10 @@ import type { AvailableUpdate, Bootstrap, ClipboardContent, Draft, Filter, Image
 export const desktop = isTauri();
 export const api = {
   bootstrap: () => invoke<Bootstrap>('bootstrap'),
+  unlock: (password: string, recovery: string | null, remember: boolean) => invoke<void>('unlock_data', { password, recovery, remember }),
+  protect: (password: string, current: string | null, renew: boolean) => invoke<string | null>('protect_data', { password, current, renew }),
+  lock: () => invoke<void>('lock_data'),
+  onSessionLock: (handler: () => void) => listen('session-lock', handler),
   list: (query: Query) => invoke<Page>('list_items', { query }),
   create: (input: ItemInput) => invoke<Item>('create_item', { input }),
   update: (id: string, input: ItemInput) => invoke<Item>('update_item', { id, input }),
