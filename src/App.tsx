@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, ChevronRight, Clipboard, Copy, FileText, FolderOpen, Inbox, Keyboard, LoaderCircle, LockKeyhole, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Check, CheckCheck, ChevronLeft, ChevronRight, CircleHelp, Clipboard, Copy, FileText, FolderOpen, Inbox, Keyboard, LoaderCircle, LockKeyhole, MoreHorizontal, Pencil, Plus, Search, Settings, Trash2, X } from 'lucide-react';
 import { api, desktop } from './api';
 import { useAppearance } from './appearance';
 import { Dialog } from './components/Dialog';
+import { AboutDialog } from './components/AboutDialog';
 import { EncryptionSettings, ProtectionDialog, RecoveryCode, Unlock, type ProtectionMode } from './components/Encryption';
 import { SettingsDialog, type SettingsSection } from './components/SettingsDialog';
 import { SpaceTabs, spaceTabId } from './components/SpaceTabs';
@@ -14,6 +15,7 @@ import { PendingWrites } from './writes';
 import type { Bootstrap, Draft, Filter, ImageRef, Item, ItemInput, Project, Query, Theme } from './types';
 
 type Modal = { type: 'protect'; mode: ProtectionMode } | { type: 'recovery-code'; code: string } | { type: 'export' }
+  | { type: 'about' }
   | { type: 'settings' } | { type: 'update' } | { type: 'move-data'; directory: string } | { type: 'project'; project?: Project } | { type: 'delete-project'; project: Project } | { type: 'delete-item'; item: Item } | { type: 'clipboard'; text: string };
 const MarkdownBody = lazy(() => import('./components/MarkdownBody').then(module => ({ default: module.MarkdownBody })));
 const blank: Draft = { body: '', kind: 'note', projectId: null, images: [] };
@@ -525,12 +527,14 @@ function Session({reset}: {reset: () => void}) {
         {updates.available && <button className="text-button update-available" disabled={busy} onClick={() => openSettings('updates')}>Update available</button>}
         <button className="shortcut-hint" onClick={() => openSettings()} disabled={busy} title="Configure shortcut"><Keyboard size={12} /><span>{shortcutError ? 'Set shortcut' : activeShortcut.replaceAll('+', ' + ')}</span></button>
         {initial.encrypted && <button className="icon-button" aria-label="Lock Kopler" title="Lock Kopler" onClick={lockData} disabled={busy}><LockKeyhole size={14} /></button>}
+        <button className="icon-button" aria-label="About Kopler" title="About Kopler" onClick={() => setModal({type:'about'})} disabled={busy}><CircleHelp size={15} /></button>
         <button className="icon-button" aria-label="Settings" title="Settings" onClick={() => openSettings()} disabled={busy}><Settings size={15} /></button>
       </div>
     </footer>
 
     {!modal && notification}
 
+    {modal?.type === 'about' && <AboutDialog version={initial.appVersion} onClose={() => setModal(null)} />}
     {modal?.type === 'protect' && <ProtectionDialog mode={modal.mode} busy={busy} error={dialogError} onClose={returnToData} submit={protectData} />}
     {modal?.type === 'recovery-code' && <RecoveryCode code={modal.code} onClose={returnToData} />}
     {modal?.type === 'export' && <Dialog title="Export unencrypted JSON?" description="Anyone with this file can read the exported notes, tasks, projects and images." initialFocus={exportCancelRef} busy={busy} onClose={returnToData}>

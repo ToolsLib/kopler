@@ -2,8 +2,6 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { Dialog } from './Dialog';
-import license from '../SQLCipher-LICENSE.txt?raw';
-import openssl from '../OpenSSL-LICENSE.txt?raw';
 
 export type ProtectionMode = 'enable' | 'change' | 'renew';
 const titles = {enable: 'Enable encryption', change: 'Change password', renew: 'Replace recovery code'};
@@ -12,13 +10,13 @@ function NewPassword({disabled}: {disabled: boolean}) {
   return <>
     <label>New password<input required type="password" name="password" autoComplete="new-password" disabled={disabled} /></label>
     <label>Confirm password<input required type="password" name="confirm" autoComplete="new-password" disabled={disabled} /></label>
-    <p className="field-help">Use at least 12 characters. A few unrelated words work well.</p>
+    <p className="field-help">Use at least 4 characters. A longer passphrase is harder to guess.</p>
   </>;
 }
 
 function validate(data: FormData) {
   const password = String(data.get('password'));
-  if ([...password.trim()].length < 12) return 'Use at least 12 characters for your password.';
+  if ([...password.trim()].length < 4) return 'Use at least 4 characters for your password.';
   return password === data.get('confirm') ? '' : 'The passwords don’t match.';
 }
 
@@ -110,6 +108,5 @@ export function EncryptionSettings({encrypted, busy, show, lock}: {
       <button disabled={busy} onClick={() => show(encrypted ? 'change' : 'enable')}>{encrypted ? 'Change password' : 'Enable encryption'}</button>
       {encrypted && <button className="text-button" disabled={busy} onClick={() => show('renew')}>Replace recovery code</button>}
     </div>
-    <details className="vault-license"><summary>Encryption licenses</summary><pre>SQLCipher{'\n'}{license}{'\n'}OpenSSL{'\n'}{openssl}</pre></details>
   </div>;
 }

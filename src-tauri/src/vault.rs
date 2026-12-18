@@ -62,8 +62,8 @@ fn derive(password: &str, salt: &[u8; 16]) -> Result<Key> {
 }
 
 fn password_key(password: &str) -> Result<([u8; 16], Key)> {
-    if password.trim().chars().count() < 12 || password.len() > 1024 {
-        return Err("Use at least 12 characters and at most 1,024 bytes for your password.".into());
+    if password.trim().chars().count() < 4 || password.len() > 1024 {
+        return Err("Use at least 4 characters and at most 1,024 bytes for your password.".into());
     }
     let salt = random()?;
     Ok((salt, derive(password, &salt)?))

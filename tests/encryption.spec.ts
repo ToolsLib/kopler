@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { desktopMock } from './desktop-mock';
 
-const password = 'a long test password';
+const password = '1234';
 const button = (page: Page, name: string) => page.getByRole('button', {name, exact:true});
 
 async function enable(page: Page) {
@@ -23,6 +23,42 @@ async function enable(page: Page) {
   await page.getByLabel('I saved my recovery code').check();
   await button(page, 'Done').click();
 }
+
+test('four characters are accepted for password changes and three are rejected', async ({page}) => {
+  await enable(page);
+  await button(page, 'Change password').click();
+  await page.getByLabel('Current password').fill(password);
+  await page.getByLabel('New password').fill('ab🔑');
+  await page.getByLabel('Confirm password').fill('ab🔑');
+  await button(page, 'Change password').click();
+  await expect(page.getByRole('alert')).toContainText('at least 4 characters');
+  await page.getByLabel('New password').fill('abc🔑');
+  await page.getByLabel('Confirm password').fill('abc🔑');
+  await button(page, 'Change password').click();
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Password changed');
+});
+
+test('the main window About dialog contains both licenses outside Settings', async ({page}) => {
+  await page.setViewportSize({width:360,height:420});
+  await desktopMock(page);
+  await page.goto('/');
+  await button(page, 'About Kopler').click();
+  const about = page.getByRole('dialog', {name:'About Kopler'});
+  await expect(about).toContainText('Version 0.1.2');
+  for (const [name, text] of [['SQLCipher', 'ZETETIC LLC'], ['OpenSSL', 'Apache License']]) {
+    await about.getByText(name, {exact:true}).click();
+    const license = about.locator('pre').filter({hasText:text});
+    await expect(license).toBeVisible();
+    expect(await license.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight)).toBe(true);
+    await expect(button(page, 'Close dialog')).toBeInViewport();
+  }
+  await page.keyboard.press('Escape');
+  await expect(about).toHaveCount(0);
+  await button(page, 'Settings').click();
+  await page.getByRole('tab', {name:'Data'}).click();
+  await expect(button(page, 'Enable encryption')).toBeVisible();
+  await expect(page.getByText('Encryption licenses')).toHaveCount(0);
+});
 
 test('protect data, confirm plaintext export and lock without exposing the draft', async ({page}) => {
   await enable(page);

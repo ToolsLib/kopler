@@ -72,7 +72,7 @@ fn upgrade_existing_database_then_rotate_recover_and_relocate() {
     let before = serde_json::to_value(store.export().unwrap()).unwrap();
     let boot = serde_json::to_value(store.bootstrap().unwrap()).unwrap();
     let mut slot = Ok(store);
-    assert!(Store::enable_encryption(&mut slot, "weak").is_err());
+    assert!(Store::enable_encryption(&mut slot, "abc").is_err());
     assert!(!slot.as_ref().unwrap().encrypted());
     let code = Store::enable_encryption(&mut slot, PASSWORD).unwrap();
     let store = slot.unwrap();
@@ -141,6 +141,24 @@ fn upgrade_existing_database_then_rotate_recover_and_relocate() {
         assert_eq!(copy.bootstrap().unwrap().draft.body, BODY);
         assert!(!copy.auto_update_check().unwrap());
     }
+}
+
+#[test]
+fn four_character_passwords_work_for_setup_change_and_recovery() {
+    let original = tempdir().unwrap();
+    let dir = original.path();
+    let mut slot = Store::open(dir);
+    assert!(Store::enable_encryption(&mut slot, " 123 ").is_err());
+    let code = Store::enable_encryption(&mut slot, "1234").unwrap();
+    drop(slot);
+    let mut store = Store::unlock(dir, "1234").unwrap();
+    assert!(store.change_password("1234", "ab🔑").is_err());
+    store.change_password("1234", "abc🔑").unwrap();
+    drop(store);
+    drop(Store::unlock(dir, "abc🔑").unwrap());
+    assert!(Store::reset_password(dir, &code, "123").is_err());
+    drop(Store::reset_password(dir, &code, "5678").unwrap());
+    assert!(Store::unlock(dir, "5678").is_ok());
 }
 
 #[test]

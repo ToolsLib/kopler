@@ -153,7 +153,7 @@ Kopler keeps working as usual after an update. Encryption is off until you enabl
 
 1. For a backup before converting, open **Settings → Data → Open data folder**, quit Kopler and copy the whole folder somewhere secure. This copy is unencrypted.
 2. Reopen Kopler and choose **Settings → Data → Enable encryption**. Leave enough free space for a second copy of your database.
-3. Enter a password of at least 12 characters twice. Kopler saves pending edits and verifies an encrypted copy before switching over. Your existing projects, tasks, notes, images, drafts and preferences stay in place.
+3. Enter a password of at least 4 characters twice. A longer passphrase is harder to guess. Kopler saves pending edits and verifies an encrypted copy before switching over. Your existing projects, tasks, notes, images, drafts and preferences stay in place.
 4. Save the recovery code separately, for example in a password manager. Anyone with this code and the data folder can read your notes.
 
 Use **Settings → Data → Lock now** when stepping away. Hiding the window keeps Kopler unlocked. Windows also requests a lock when you lock your desktop. On macOS and Linux, lock Kopler manually.

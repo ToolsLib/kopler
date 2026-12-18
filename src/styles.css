@@ -176,9 +176,10 @@ kbd { font: inherit; font-size: 9px; padding: 1px 3px; border: 1px solid var(--b
 .settings-empty { font-size: 12px; color: var(--muted); line-height: 1.6; }
 .vault-heading, .vault-check { display: flex; align-items: center; gap: 7px; }
 .vault-actions { flex-wrap: wrap; }
-.vault-license { margin-top: 12px; font-size: 11px; color: var(--muted); }
-.vault-license summary { cursor: pointer; }
-.vault-license pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.about-dialog h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; }
+.about-dialog details { border-top: 1px solid var(--border); }
+.about-dialog summary { cursor: pointer; padding: 10px 0; font-size: 12px; }
+.about-dialog pre { max-height: min(45vh, 360px); overflow: auto; margin: 0 0 10px; padding: 10px; border-radius: 7px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 12px; line-height: 1.6; user-select: text; }
 .unlock-pane { flex: 1; display: flex; overflow: auto; padding: 24px; }
 .unlock-pane h1 { font-size: 19px; margin: 0 0 8px; letter-spacing: -.5px; }
 .unlock-pane .vault-form { width: min(100%, 310px); margin: auto; }
