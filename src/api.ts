@@ -35,6 +35,7 @@ export const api = {
   theme: (theme: Theme) => invoke<void>('set_theme', { theme }),
   refreshAppearance: () => invoke<void>('refresh_appearance'),
   autoUpdateCheck: (enabled: boolean) => invoke<void>('set_auto_update_check', { enabled }),
+  includePrereleases: (enabled: boolean) => invoke<void>('set_include_prereleases', { enabled }),
   checkUpdate: () => invoke<AvailableUpdate | null>('check_update'),
   installUpdate: () => invoke<void>('install_update'),
   onUpdateProgress: (handler: (progress: UpdateProgress) => void) => listen<UpdateProgress>('update-progress', event => handler(event.payload)),

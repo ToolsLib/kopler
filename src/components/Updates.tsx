@@ -3,28 +3,28 @@ import { ArrowDownToLine, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import type { AvailableUpdate, UpdateProgress } from '../types';
 
-export function useUpdates(ready: boolean, automatic: boolean, busy: boolean) {
+export function useUpdates(ready: boolean, automatic: boolean, busy: boolean, includePrereleases: boolean) {
   const [available, setAvailable] = useState<AvailableUpdate | null>(null);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const locked = useRef(false);
-  const initialCheckStarted = useRef(false);
+  const checkedChannel = useRef<boolean | null>(null);
   const busyRef = useRef(busy); busyRef.current = busy;
   const check = useCallback(async () => {
     if (locked.current || busyRef.current) return;
     locked.current = true; setChecking(true); setError('');
     try { setAvailable(await api.checkUpdate()); setChecked(true); }
-    catch { setError('Could not check for updates. Check your connection and try again.'); }
+    catch { setAvailable(null); setError('Could not check for updates. Check your connection and try again.'); }
     finally { locked.current = false; setChecking(false); }
   }, []);
   useEffect(() => {
-    if (!ready || !automatic) { initialCheckStarted.current = false; return; }
-    if (busy || initialCheckStarted.current) return;
-    initialCheckStarted.current = true;
+    if (!ready || !automatic) { checkedChannel.current = null; return; }
+    if (busy || checkedChannel.current === includePrereleases) return;
+    checkedChannel.current = includePrereleases;
     void check();
-  }, [ready, automatic, busy, check]);
+  }, [ready, automatic, busy, check, includePrereleases]);
   useEffect(() => {
     if (!ready || !automatic) return;
     const interval = setInterval(() => { void check(); }, 6 * 60 * 60 * 1000);
@@ -45,21 +45,31 @@ export function useUpdates(ready: boolean, automatic: boolean, busy: boolean) {
     } catch (error) { setProgress(null); throw error; }
     finally { locked.current = false; }
   };
-  return { available, checking, checked, error, progress, check, install };
+  function resetChannel() {
+    setAvailable(null); setChecked(false); setError('');
+  }
+  return { available, checking, checked, error, progress, check, install, resetChannel };
 }
 
-export function UpdateSettings({ updates, version, automatic, canInstall, busy, onAutomatic, onInstall, onError }: {
+export function updateMessage(update: AvailableUpdate) {
+  return `Kopler ${update.version} is available.${update.prerelease ? ' This prerelease may be unstable.' : ''}`;
+}
+
+export function UpdateSettings({ updates, version, automatic, includePrereleases, canInstall, busy, onAutomatic, onPrereleases, onInstall, onError }: {
   updates: ReturnType<typeof useUpdates>; version: string; automatic: boolean; canInstall: boolean; busy: boolean;
+  includePrereleases: boolean; onPrereleases: (value: boolean) => void;
   onAutomatic: (value: boolean) => void; onInstall: () => void; onError: (error: unknown) => void;
 }) {
   const { available, checking, checked, error, progress } = updates;
   const percent = progress?.total ? Math.min(100, Math.floor(progress.downloaded * 100 / progress.total)) : undefined;
   const status = progress ? ({ downloading: 'Downloading update…', verifying: 'Verifying update…', installing: 'Installing update…', restarting: 'Restarting Kopler…' })[progress.stage]
-    : checking ? 'Checking for updates…' : available ? `Kopler ${available.version} is available.` : checked && !error ? 'You’re using the latest version.' : `Kopler ${version}`;
+    : checking ? 'Checking for updates…' : available ? updateMessage(available) : checked && !error ? 'You’re using the latest version.' : `Kopler ${version}`;
   return <div className="settings-section updates-setting">
     <h3>Updates</h3><p role="status" aria-label="Update status" className="field-help">{status}</p>
     <label className="update-check-option"><input type="checkbox" checked={automatic} disabled={busy || !!progress} onChange={event => onAutomatic(event.target.checked)} /> Check for updates automatically</label>
-    <p className="field-help">Checks GitHub as soon as Kopler starts and every six hours. Install when you’re ready; your work is saved before restarting.</p>
+    <p className="field-help">Checks GitHub at startup and every six hours. You choose when to install.</p>
+    <label className="update-check-option"><input type="checkbox" checked={includePrereleases} disabled={busy || checking || !!progress} onChange={event => onPrereleases(event.target.checked)} /> Include prereleases</label>
+    <p className="field-help">Try new features early. Prereleases may be unstable. Turning this off keeps your installed version until a newer stable release is available.</p>
     {progress && <progress aria-label="Update download progress" max={100} value={progress.stage === 'downloading' ? percent : undefined} />}
     {error && <p className="dialog-error" role="alert">{error}</p>}
     <div className="button-row">

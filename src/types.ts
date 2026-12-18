@@ -17,10 +17,10 @@ export interface Bootstrap {
   encrypted: boolean;
   data: { projects: Project[]; draft: Draft; preferences: Preferences };
   shortcutError: string | null; wayland: boolean; trayAvailable: boolean; dataPath: string;
-  appVersion: string; canInstallUpdates: boolean; autoUpdateCheck: boolean;
+  appVersion: string; canInstallUpdates: boolean; autoUpdateCheck: boolean; includePrereleases: boolean;
   canChangeDataLocation: boolean;
 }
-export interface AvailableUpdate { version: string; notes: string | null }
+export interface AvailableUpdate { version: string; notes: string | null; prerelease: boolean }
 export interface UpdateProgress { stage: 'downloading' | 'verifying' | 'installing' | 'restarting'; downloaded: number; total: number | null }
 export interface Page { items: Item[]; total: number }
 export interface Query { projectId: string | null; allProjects: boolean; filter: Filter; search: string; offset: number }

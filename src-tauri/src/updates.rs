@@ -1,3 +1,5 @@
+use crate::update_channel::{matches_channel, newest_prerelease, Release};
+use semver::Version;
 use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, WebviewWindow};
@@ -14,6 +16,7 @@ pub struct UpdateState {
 pub struct AvailableUpdate {
     version: String,
     notes: Option<String>,
+    prerelease: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -66,29 +69,54 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn check_update(
+pub async fn set_include_prereleases(
     app: AppHandle,
     window: WebviewWindow,
     state: tauri::State<'_, UpdateState>,
-) -> Result<Option<AvailableUpdate>, String> {
+    enabled: bool,
+) -> Result<(), String> {
     main_only(&window)?;
     let mut pending = state
         .pending
         .try_lock()
         .map_err(|_| "An update operation is already running.")?;
-    let updater = app
+    crate::desktop::database(app, move |db| db.save_include_prereleases(enabled)).await?;
+    *pending = None;
+    Ok(())
+}
+
+async fn check_manifest(
+    app: &AppHandle,
+    expected: Option<&Version>,
+) -> Result<Option<Update>, String> {
+    let mut builder = app
         .updater_builder()
-        .timeout(Duration::from_secs(20))
-        .build()
+        .version_comparator(|current, release| release.version.cmp_precedence(&current).is_gt())
+        .timeout(Duration::from_secs(20));
+    if let Some(version) = expected {
+        // Never follow a manifest URL supplied by the release listing.
+        let endpoint = tauri::Url::parse(&format!(
+            "https://github.com/ToolsLib/kopler/releases/download/v{version}/latest.json"
+        ))
         .map_err(|error| error.to_string())?;
+        builder = builder
+            .endpoints(vec![endpoint])
+            .map_err(|error| error.to_string())?;
+    }
+    let updater = builder.build().map_err(|error| error.to_string())?;
     let mut update = updater
         .check()
         .await
         .map_err(|error| format!("Could not check GitHub for updates: {error}"))?;
     if let Some(update) = update.as_mut() {
+        let version = Version::parse(&update.version).map_err(|error| error.to_string())?;
+        if !matches_channel(&version, expected) {
+            return Err("The update version does not match the selected release.".into());
+        }
         let url = &update.download_url;
         if url.scheme() != "https"
             || url.host_str() != Some("github.com")
+            || url.port().is_some()
             || !url.username().is_empty()
             || url.password().is_some()
             || !url.path().starts_with(&format!(
@@ -100,12 +128,74 @@ pub async fn check_update(
         }
         update.timeout = Some(Duration::from_secs(600));
     }
-    let available = update.as_ref().map(|update| AvailableUpdate {
+    Ok(update)
+}
+
+async fn preview_after(app: &AppHandle, floor: &Version) -> Result<Option<Update>, String> {
+    let releases = reqwest::Client::builder()
+        .user_agent(concat!("Kopler/", env!("CARGO_PKG_VERSION")))
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?
+        .get("https://api.github.com/repos/ToolsLib/kopler/releases?per_page=100")
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| format!("Could not list GitHub releases: {e}"))?
+        .json::<Vec<Release>>()
+        .await
+        .map_err(|e| e.to_string())?;
+    let Some(version) = newest_prerelease(&releases, floor) else {
+        return Ok(None);
+    };
+    check_manifest(app, Some(&version)).await
+}
+
+pub async fn find_update(
+    app: &AppHandle,
+    include_prereleases: bool,
+) -> Result<Option<(Update, bool)>, String> {
+    // Always check the configured stable feed first. This also initializes the
+    // updater's shared rustls provider before the optional GitHub API request.
+    let stable = check_manifest(app, None).await;
+    if include_prereleases {
+        let floor = match &stable {
+            Ok(Some(update)) => Version::parse(&update.version).map_err(|e| e.to_string())?,
+            _ => app.package_info().version.clone(),
+        };
+        match preview_after(app, &floor).await {
+            Ok(Some(update)) => return Ok(Some((update, true))),
+            // A rate limit or broken preview must not hide a valid stable update.
+            Err(error) if !matches!(stable, Ok(Some(_))) => return Err(error),
+            _ => {}
+        }
+    }
+    stable.map(|update| update.map(|u| (u, false)))
+}
+
+#[tauri::command]
+pub async fn check_update(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: tauri::State<'_, UpdateState>,
+) -> Result<Option<AvailableUpdate>, String> {
+    main_only(&window)?;
+    let mut pending = state
+        .pending
+        .try_lock()
+        .map_err(|_| "An update operation is already running.")?;
+    *pending = None;
+    let enabled = crate::desktop::database(app.clone(), |db| db.include_prereleases()).await?;
+    let Some((update, prerelease)) = find_update(&app, enabled).await? else {
+        return Ok(None);
+    };
+    let available = AvailableUpdate {
         version: update.version.clone(),
         notes: update.body.clone(),
-    });
-    *pending = update;
-    Ok(available)
+        prerelease,
+    };
+    *pending = Some(update);
+    Ok(Some(available))
 }
 
 #[tauri::command]

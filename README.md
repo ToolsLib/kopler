@@ -19,7 +19,7 @@ Create a release executable and an unsigned installer:
 npm run release:windows
 ```
 
-The installer and checksum are staged in `.release/0.1.9/windows/`; the original installer remains in `src-tauri/target/release/bundle/nsis/`. It provisions WebView2 if necessary; a runtime download is separate from the installer size. See [release instructions](docs/releasing.md) for GitHub Actions, local builds on every platform, signing, and creating a draft release.
+The installer and checksum are staged in `.release/0.1.9-beta.1/windows/`; the original installer remains in `src-tauri/target/release/bundle/nsis/`. It provisions WebView2 if necessary; a runtime download is separate from the installer size. See [release instructions](docs/releasing.md) for GitHub Actions, local builds on every platform, signing, and creating a draft release.
 
 `npm run dev` alone opens the interface in a browser, which deliberately has no access to desktop data. Use the Tauri command for the working application.
 
@@ -40,6 +40,8 @@ The installer and checksum are staged in `.release/0.1.9/windows/`; the original
 - Close or Escape hides the window. Use the tray menu or **Settings → Quit Kopler** to exit.
 - Settings is organized into General (appearance and shortcut), Updates, and Data (JSON export/import and the local data folder). Search settings to find options across all three sections. The version, Quit action, and feedback remain visible while the settings content scrolls. Notes stay local; no account, sync, clipboard history, or AI connection is used.
 - With automatic checks enabled, Kopler checks public GitHub Releases as soon as the app is ready at startup and every six hours. When an update is found, a small dialog offers **Update now** or **Not now**. Postponing keeps the update available in Settings and avoids repeating the prompt for that version during the session. Settings also lets you disable automatic checks, check manually, and install with **Install and restart**. Drafts and edits are saved before installation; failed saves or signature checks prevent it. Windows/macOS installations and Linux AppImages support in-app updates; DEB installations offer the package download. Install 0.1.2 manually once when upgrading from an older version.
+
+- **Settings → Updates → Include prereleases** adds published GitHub prereleases to manual and automatic checks. It is off by default. Kopler warns before installing an unstable build. Switching back to stable leaves the installed version in place until a newer stable release is available.
 
 Items are limited to 256 KiB of UTF-8 text and eight images (each at most 8 MiB as PNG and 16 megapixels). Pasted JPEG, WebP, BMP, and GIF files are normalized to still PNG images. Project names are limited to 80 characters and import files to 64 MiB/100,000 records, including image records. Saved text renders as Markdown (headings, lists, fenced code, tables, and links). Editing and copying retain the exact original source. HTML is escaped, remote Markdown images are not loaded, and only HTTP/HTTPS links open externally. Deleted items have a 10-second Undo window during the current session.
 

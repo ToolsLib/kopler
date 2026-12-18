@@ -10,16 +10,10 @@ use tauri_plugin_updater::UpdaterExt;
 async fn probe(app: &tauri::AppHandle, args: &[String]) -> Result<serde_json::Value, String> {
     match args.first().map(String::as_str).unwrap_or("check") {
         "check" => {
-            let update = app
-                .updater_builder()
-                .timeout(std::time::Duration::from_secs(20))
-                .build()
-                .map_err(|e| e.to_string())?
-                .check()
-                .await
-                .map_err(|e| e.to_string())?;
+            let include = args.get(1).is_some_and(|s| s == "--prerelease");
+            let update = kopler_lib::find_update(app, include).await?;
             Ok(
-                serde_json::json!({"currentVersion":app.package_info().version.to_string(),"available":update.map(|u|u.version)}),
+                serde_json::json!({"currentVersion":app.package_info().version.to_string(),"available":update.map(|(u,_)|u.version)}),
             )
         }
         "verify" if args.len() == 3 => {
@@ -38,7 +32,7 @@ async fn probe(app: &tauri::AppHandle, args: &[String]) -> Result<serde_json::Va
             update.verify(&package).map_err(|e| e.to_string())?;
             Ok(serde_json::json!({"verified":true,"version":update.version}))
         }
-        _ => Err("Usage: updater-check check | verify MANIFEST PACKAGE".into()),
+        _ => Err("Usage: updater-check check [--prerelease] | verify MANIFEST PACKAGE".into()),
     }
 }
 

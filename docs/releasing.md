@@ -1,6 +1,6 @@
 # Release builds
 
-The release version is currently **0.1.9**. The release tooling prepares native installers and checksums; it does not publish a public release automatically.
+The release version is currently **0.1.9-beta.1**. The release tooling prepares native installers and checksums; it does not publish a public release automatically.
 
 | Platform | Runner | Download |
 | --- | --- | --- |
@@ -14,17 +14,17 @@ Windows ARM and Linux ARM packages are not included in this initial matrix. The 
 
 The repository is [ToolsLib/kopler](https://github.com/ToolsLib/kopler). Commit and push the workflow files with Actions enabled; the first branch push starts the desktop checks. Hosted results are available in [GitHub Actions](https://github.com/ToolsLib/kopler/actions).
 
-For downloadable test builds, open **Actions → Release builds → Run workflow** on the desired branch. This validates matching versions and release notes, runs unit/storage tests (plus Windows UI tests), builds all three native platforms, verifies both macOS architectures and the app signature, and runs an isolated Linux X11 release smoke check. Manual runs create a prerelease draft named `candidate-0.1.9-<run-id>` targeting the selected commit, with all four packages and combined checksums attached. Find those downloads in **Releases**; drafts require repository access and remain until published or deleted. Reruns refresh the same draft. Neither release builds nor routine desktop checks use Actions artifact storage.
+For downloadable test builds, open **Actions → Release builds → Run workflow** on the desired branch. This validates matching versions and release notes, runs unit/storage tests (plus Windows UI tests), builds all three native platforms, verifies both macOS architectures and the app signature, and runs an isolated Linux X11 release smoke check. Manual runs create a prerelease draft named `candidate-0.1.9-beta.1-<run-id>` targeting the selected commit, with all four packages and combined checksums attached. Find those downloads in **Releases**; drafts require repository access and remain until published or deleted. Reruns refresh the same draft. Neither release builds nor routine desktop checks use Actions artifact storage.
 
 To create a draft GitHub Release, tag the reviewed commit after updating all versions and release notes:
 
 ```sh
 npm run release:check
-git tag v0.1.9
-git push origin v0.1.9
+git tag v0.1.9-beta.1
+git push origin v0.1.9-beta.1
 ```
 
-The workflow rejects a tag that differs from the app version. Tagged runs prepare a **draft** release using `docs/releases/v0.1.9.md`, and each platform uploads its packages directly to that draft after its checks pass. After every platform succeeds, assembly requires four manual packages, the macOS updater archive, and three signatures. It cryptographically verifies every updater package and its signed version against the app's public key, generates `latest.json` and `SHA256SUMS.txt`, and finalizes the ten-asset draft. Manual candidates use the same Release storage route with their own candidate draft. Failed builds can leave an incomplete draft, which must not be published. Every upload refuses to modify a published release.
+The workflow rejects a tag that differs from the app version. Tagged runs prepare a **draft** release using `docs/releases/v0.1.9-beta.1.md`, and each platform uploads its packages directly to that draft after its checks pass. After every platform succeeds, assembly requires four manual packages, the macOS updater archive, and three signatures. It cryptographically verifies every updater package and its signed version against the app's public key, generates `latest.json` and `SHA256SUMS.txt`, and finalizes the ten-asset draft. Manual candidates use the same Release storage route with their own candidate draft. Failed builds can leave an incomplete draft, which must not be published. Every upload refuses to modify a published release.
 
 Review the draft's artifacts, signing status, release notes, and native platform behavior before manually publishing it. macOS building happens on the hosted Mac runner; a Mac is not needed on the Windows development machine. Compiling is not a claim that native desktop behavior has been validated on that platform.
 
@@ -72,7 +72,17 @@ Kopler and `local.kopler.desktop` remain the current development name/identifier
 
 ## Signed automatic updates
 
-The public repository hosts `https://github.com/ToolsLib/kopler/releases/latest/download/latest.json`. The updater checks stable releases only; candidates remain prerelease drafts. The feed maps Windows x64 and Linux x64 to their signed NSIS/AppImage packages, and both Mac architectures to the signed universal `.app.tar.gz`. The DMG and DEB remain manual installation packages. The manifest contains the signature contents, rather than signature URLs. Its URLs always point to the owning Release, including for manual candidate builds.
+The stable feed is `https://github.com/ToolsLib/kopler/releases/latest/download/latest.json`. The feed maps Windows x64 and Linux x64 to their signed NSIS/AppImage packages, and both Mac architectures to the signed universal `.app.tar.gz`. The DMG and DEB remain manual installation packages. The manifest embeds signatures and points to packages on the owning release.
+
+### Prereleases
+
+Use a unique semantic version such as `0.2.0-beta.1` in the same manifests, lockfiles and release notes as a stable release. Push its matching tag, for example `v0.2.0-beta.1`. The release workflow marks the draft as a prerelease. Verify its assets and keep the prerelease flag selected when publishing. For the next build, increment the suffix to `beta.2`, then use `0.2.0` for the final release. Manual `candidate-*` drafts are for testing and do not qualify for updates.
+
+With **Include prereleases** enabled, Kopler also checks the 100 most recent entries returned by the public GitHub releases API. It considers published prereleases with a valid `v<version>` tag and an uploaded `latest.json`. The highest eligible version must be newer than both the installed version and any available stable update. Its manifest must match the exact tag. The same package origin, signature and signed-version checks apply to both channels. A valid stable update remains available if prerelease discovery fails.
+
+Run `cargo run --manifest-path src-tauri/Cargo.toml --example updater-check -- check --prerelease` to check both channels without installing anything. Omit `--prerelease` to check stable only.
+
+### Signing
 
 `bundle.createUpdaterArtifacts` is enabled. The verification key is embedded in `tauri.conf.json`, and `requireSignedVersion` prevents replaying an older signed package under a newer version number. The release job uses the encrypted repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Never expose them in logs or place a private key in Git or Release assets. The `.sig` files and public key are safe to publish. Updater signatures are independent of Windows publisher signing and Apple signing/notarization.
 
@@ -102,4 +112,4 @@ sha256sum --check SHA256SUMS.txt  # Linux
 shasum -a 256 --check SHA256SUMS.txt  # macOS
 ```
 
-On Windows, compare `(Get-FileHash .\Kopler_0.1.9_windows_x64-setup.exe -Algorithm SHA256).Hash` against its entry in `SHA256SUMS.txt`. Checksums detect file changes; they do not replace publisher signatures.
+On Windows, compare `(Get-FileHash .\Kopler_0.1.9-beta.1_windows_x64-setup.exe -Algorithm SHA256).Hash` against its entry in `SHA256SUMS.txt`. Checksums detect file changes; they do not replace publisher signatures.

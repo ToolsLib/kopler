@@ -45,6 +45,9 @@ export async function desktopMock(page: Page) {
         if (command === 'check_update') {
           w.testNative.updateChecks = (w.testNative.updateChecks ?? 0) + 1;
           if (w.testNative.failUpdateCheck) throw 'Network unavailable';
+          if (state.includePrereleases && localStorage.getItem('test-prerelease')) {
+            return {version:localStorage.getItem('test-prerelease'), prerelease:true, notes:'Preview'};
+          }
           return w.testNative.availableUpdate ?? JSON.parse(localStorage.getItem('test-available-update') ?? 'null');
         }
         if (command === 'install_update') {
@@ -81,7 +84,7 @@ export async function desktopMock(page: Page) {
           if (w.testNative.locked) throw 'KOPLER_LOCKED';
           const error=localStorage.getItem('test-bootstrap-error');
           if(error) throw error;
-          return { encrypted: !!state.encrypted, data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: state.dataPath ?? 'isolated-test-data', canChangeDataLocation: localStorage.getItem('test-data-location-override') !== 'true', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
+          return { encrypted: !!state.encrypted, data: state, shortcutError: null, wayland: false, trayAvailable: true, dataPath: state.dataPath ?? 'isolated-test-data', canChangeDataLocation: localStorage.getItem('test-data-location-override') !== 'true', appVersion: '0.1.2', autoUpdateCheck: state.autoUpdateCheck ?? true, includePrereleases: state.includePrereleases ?? false, canInstallUpdates: w.testNative.canInstallUpdates !== false && localStorage.getItem('test-no-self-install') !== 'true' };
         }
         if (command === 'choose_data_directory') {
           w.testNative.folderChoices = (w.testNative.folderChoices ?? 0) + 1;
@@ -105,7 +108,7 @@ export async function desktopMock(page: Page) {
           if (w.testNative.copyGate) await w.testNative.copyGate;
           if (w.testNative.failCopy) throw 'Could not copy. Try again.';
         }
-        if (w.testNative.failSave && ['save_draft', 'update_item', 'create_item', 'delete_item', 'delete_project', 'save_view', 'set_theme', 'set_auto_update_check', 'import_images'].includes(command)) throw 'Storage is full. Your text is retained.';
+        if (w.testNative.failSave && ['save_draft', 'update_item', 'create_item', 'delete_item', 'delete_project', 'save_view', 'set_theme', 'set_auto_update_check', 'set_include_prereleases', 'import_images'].includes(command)) throw 'Storage is full. Your text is retained.';
         let result: unknown;
         if (command === 'save_draft') state.draft = args.draft;
         else if (command === 'save_view') Object.assign(state.preferences, { projectId: args.projectId, filter: args.filter });
@@ -154,6 +157,7 @@ export async function desktopMock(page: Page) {
         else if (command === 'set_shortcut') state.preferences.shortcut = args.shortcut;
         else if (command === 'set_theme') state.preferences.theme = args.theme;
         else if (command === 'set_auto_update_check') state.autoUpdateCheck = args.enabled;
+        else if (command === 'set_include_prereleases') state.includePrereleases = args.enabled;
         else if (command === 'export_data') return state.items.length;
         else if (command === 'import_data') return null;
         else if (command !== 'open_data_directory') throw `Unknown native command: ${command}`;

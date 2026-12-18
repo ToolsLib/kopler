@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "kopler"
-version = "0.1.9"
+version = "0.1.9-beta.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2360,7 +2360,9 @@ dependencies = [
  "keyring",
  "png",
  "raw-window-handle",
+ "reqwest",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

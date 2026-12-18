@@ -587,6 +587,12 @@ impl Store {
     pub fn save_auto_update_check(&self, enabled: bool) -> Result<()> {
         self.put_setting("auto_update_check", &enabled)
     }
+    pub fn include_prereleases(&self) -> Result<bool> {
+        self.get_setting("include_prereleases")
+    }
+    pub fn save_include_prereleases(&self, enabled: bool) -> Result<()> {
+        self.put_setting("include_prereleases", &enabled)
+    }
     pub fn save_preferences(&self, value: &Preferences) -> Result<()> {
         if !["active", "completed", "all"].contains(&value.filter.as_str()) {
             return Err("Invalid item filter.".into());
@@ -1156,10 +1162,13 @@ mod tests {
         )
         .unwrap();
         assert!(db.auto_update_check().unwrap());
+        assert!(!db.include_prereleases().unwrap());
+        db.save_include_prereleases(true).unwrap();
         db.save_auto_update_check(false).unwrap();
         drop(db);
         db = Store::open(dir.path()).unwrap();
         assert!(!db.auto_update_check().unwrap());
+        assert!(db.include_prereleases().unwrap());
         assert_eq!(db.preferences().unwrap().shortcut, "Ctrl+Alt+K");
         let original: serde_json::Value = db.get_setting("preferences").unwrap();
         assert_eq!(original.as_object().unwrap().len(), 3);

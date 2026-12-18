@@ -1,6 +1,6 @@
 [package]
 name = "kopler"
-version = "0.1.9"
+version = "0.1.9-beta.1"
 description = "A small local desktop scratchpad for notes and next steps"
 edition = "2021"
 rust-version = "1.90"
@@ -12,7 +12,7 @@ crate-type = ["lib"]
 
 [features]
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-clipboard-manager", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater", "dep:webview2-com", "dep:windows-core", "dep:clipboard-win", "dep:raw-window-handle", "dep:x11rb", "dep:keyring", "dep:windows-sys"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-global-shortcut", "dep:tauri-plugin-clipboard-manager", "dep:tauri-plugin-dialog", "dep:tauri-plugin-opener", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater", "dep:webview2-com", "dep:windows-core", "dep:clipboard-win", "dep:raw-window-handle", "dep:x11rb", "dep:keyring", "dep:windows-sys", "dep:reqwest"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [], optional = true }
@@ -20,6 +20,8 @@ tauri-build = { version = "2", features = [], optional = true }
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"], optional = true }
 rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "backup"] }
 argon2 = { version = "0.5", features = ["zeroize"] }
 chacha20poly1305 = "0.10"

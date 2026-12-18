@@ -36,7 +36,7 @@ struct AppState {
     tray_available: AtomicBool,
 }
 
-async fn database<T: Send + 'static>(
+pub(crate) async fn database<T: Send + 'static>(
     app: AppHandle,
     f: impl FnOnce(&mut Store) -> store::Result<T> + Send + 'static,
 ) -> store::Result<T> {
@@ -75,6 +75,7 @@ struct InitialState {
     app_version: String,
     can_install_updates: bool,
     auto_update_check: bool,
+    include_prereleases: bool,
 }
 
 fn wayland() -> bool {
@@ -190,8 +191,13 @@ async fn open_external_url(app: AppHandle, url: String) -> store::Result<()> {
 
 #[tauri::command]
 async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
-    let (data, auto_update_check, encrypted) = database(app.clone(), |db| {
-        Ok((db.bootstrap()?, db.auto_update_check()?, db.encrypted()))
+    let (data, auto_update_check, include_prereleases, encrypted) = database(app.clone(), |db| {
+        Ok((
+            db.bootstrap()?,
+            db.auto_update_check()?,
+            db.include_prereleases()?,
+            db.encrypted(),
+        ))
     })
     .await?;
     let state = app.state::<AppState>();
@@ -211,6 +217,7 @@ async fn bootstrap(app: AppHandle) -> store::Result<InitialState> {
         app_version: app.package_info().version.to_string(),
         can_install_updates: crate::updates::can_install(),
         auto_update_check,
+        include_prereleases,
     })
 }
 
@@ -1106,7 +1113,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![unlock_data,protect_data,lock_data,crate::updates::check_update,crate::updates::install_update,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,choose_data_directory,move_data_directory,open_data_directory,ready,window_state,window_control,finish_window_action])
+        .invoke_handler(tauri::generate_handler![unlock_data,protect_data,lock_data,crate::updates::check_update,crate::updates::install_update,crate::updates::set_include_prereleases,set_auto_update_check,image_viewer_info,open_image_viewer,close_image_viewer,open_external_url,bootstrap,list_items,create_item,update_item,complete_item,delete_item,undo_delete,create_project,rename_project,delete_project,save_draft,save_view,read_clipboard,import_images,read_image,copy_image,copy_item,copy_item_text,set_shortcut,set_theme,refresh_appearance,export_data,import_data,choose_data_directory,move_data_directory,open_data_directory,ready,window_state,window_control,finish_window_action])
         .build(tauri::generate_context!())
         .expect("Could not initialize the desktop application");
     application.run(|app, event| {

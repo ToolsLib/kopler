@@ -3,6 +3,52 @@ import { desktopMock } from './desktop-mock';
 
 test.beforeEach(async ({page}) => { await desktopMock(page); await page.goto('/'); await expect(page.getByLabel('Capture text')).toBeVisible(); });
 
+test('prereleases are opt-in, persist on restart and clear when returning to stable', async ({page}) => {
+  await page.evaluate(() => localStorage.setItem('test-prerelease', '0.2.0-beta.10'));
+  await page.reload();
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('searchbox').fill('unstable');
+  const option = page.getByRole('checkbox', {name:'Include prereleases'});
+  const status = page.getByLabel('Update status');
+  await expect(option).not.toBeChecked();
+  await expect(status).toContainText('latest version');
+  await option.check();
+  await expect(status).toContainText('0.2.0-beta.10');
+  await expect(status).toContainText('may be unstable');
+  await page.getByRole('button', {name:'Release notes'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).testNative.openedUrl)).toBe('https://github.com/ToolsLib/kopler/releases/tag/v0.2.0-beta.10');
+  await page.reload();
+  const prompt = page.getByRole('dialog', {name:'Update available'});
+  await expect(prompt).toContainText('prerelease may be unstable');
+  await prompt.getByRole('button', {name:'Not now'}).click();
+  await page.getByRole('button', {name:'Update available'}).click();
+  await expect(option).toBeChecked();
+  await option.uncheck();
+  await expect(status).toContainText('latest version');
+  await expect(page.getByRole('button', {name:'Install and restart'})).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).testNative.installRequests ?? 0)).toBe(0);
+});
+
+test('manual prerelease checks respect automatic opt-out and failed preference saves', async ({page}) => {
+  await page.evaluate(() => localStorage.setItem('test-prerelease', '0.2.0-rc.1'));
+  await page.getByRole('button', {name:'Settings',exact:true}).click();
+  await page.getByRole('tab', {name:'Updates'}).click();
+  await page.getByRole('checkbox', {name:'Check for updates automatically'}).uncheck();
+  const option = page.getByRole('checkbox', {name:'Include prereleases'});
+  await page.evaluate(() => { (window as any).testNative.failSave = true; });
+  await option.click();
+  await expect(page.getByRole('alert')).toContainText('Storage is full');
+  await expect(option).not.toBeChecked();
+  await page.evaluate(() => { (window as any).testNative.failSave = false; });
+  await option.check();
+  await expect(option).toBeChecked();
+  expect(await page.evaluate(() => (window as any).testNative.updateChecks)).toBe(1);
+  await page.getByRole('button', {name:'Check for updates',exact:true}).click();
+  await expect(page.getByLabel('Update status')).toContainText('0.2.0-rc.1');
+  await page.getByRole('button', {name:'Install and restart'}).click();
+  await expect.poll(() => page.evaluate(() => (window as any).testNative.installRequests)).toBe(1);
+});
+
 test('manual checks report the actual app version, up-to-date state, and retry after a network failure', async ({page}) => {
   await page.getByRole('button', {name:'Settings',exact:true}).click();
   await page.getByRole('tab', {name:'Updates',exact:true}).click();

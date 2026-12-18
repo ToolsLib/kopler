@@ -135,6 +135,25 @@ test('signed release assembly generates the complete public update feed and chec
   await assert.rejects(checkAssets(output,'0.1.0',key),/incomplete or unexpected/);
 });
 
+test('prerelease manifests retain the complete tag and signed version for each target', async t => {
+  const directory = await fixture(t), output = join(directory,'combined'); await mkdir(output);
+  const key = signingKey(), version = '0.2.0-beta.10';
+  for (const suffix of ['windows_x64-setup.exe','linux_x64.AppImage','macos_universal.app.tar.gz','linux_x64.deb','macos_universal.dmg']) {
+    const file = join(output, `Kopler_${version}_${suffix}`);
+    await writeFile(file, 'preview');
+    if (!/\.(deb|dmg)$/.test(file)) await writeFile(file + '.sig', key.signature('preview',version));
+  }
+  await checkAssets(output,version,key,'Prerelease notes');
+  const feed = JSON.parse(await readFile(join(output,'latest.json'),'utf8'));
+  assert.equal(feed.version,version);
+  for (const target of Object.values(feed.platforms)) {
+    assert.ok(target.url.startsWith(`https://github.com/ToolsLib/kopler/releases/download/v${version}/Kopler_${version}_`));
+    assert.equal(target.signature,key.signature('preview',version));
+  }
+  const installer = join(output, `Kopler_${version}_windows_x64-setup.exe`);
+  await assert.rejects(verifyUpdateSignature(installer, feed.platforms['windows-x86_64'].signature, key.pubkey, '0.2.0'), /release version/);
+});
+
 test('signed staging requires a valid, current signature before copying any package', async t => {
   const directory = await fixture(t), key = signingKey();
   await writeFile(join(directory,'src-tauri/tauri.conf.json'),JSON.stringify({version:'0.1.0',bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:key.pubkey}}}));

@@ -9,7 +9,7 @@ import { SettingsDialog, type SettingsSection } from './components/SettingsDialo
 import { SpaceTabs, spaceTabId } from './components/SpaceTabs';
 import { ImagePreview } from './components/ImagePreview';
 import { TitleBar } from './components/TitleBar';
-import { UpdateSettings, useUpdates } from './components/Updates';
+import { updateMessage, UpdateSettings, useUpdates } from './components/Updates';
 import { clipboardImage, imageFileType } from './paste';
 import { PendingWrites } from './writes';
 import type { Bootstrap, Draft, Filter, ImageRef, Item, ItemInput, Project, Query, Theme } from './types';
@@ -60,8 +60,9 @@ function Session({reset}: {reset: () => void}) {
   const [theme, setTheme] = useState<Theme>('system');
   useAppearance(theme);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(true);
+  const [includePrereleases, setIncludePrereleases] = useState(false);
   const [lockedWithEdits, setLockedWithEdits] = useState(false);
-  const updates = useUpdates(!!initial && !lockedWithEdits, autoUpdateCheck, busy);
+  const updates = useUpdates(!!initial && !lockedWithEdits, autoUpdateCheck, busy, includePrereleases);
   const [toast, setToast] = useState<{ text: string; undo?: string } | null>(null);
   const captureRef = useRef<HTMLTextAreaElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
@@ -176,6 +177,7 @@ function Session({reset}: {reset: () => void}) {
       setShortcut(result.data.preferences.shortcut); setActiveShortcut(result.data.preferences.shortcut); setShortcutError(result.shortcutError);
       setTheme(result.data.preferences.theme ?? 'system');
       setAutoUpdateCheck(result.autoUpdateCheck);
+      setIncludePrereleases(result.includePrereleases);
     }).catch(error => { if (alive) setFatal(message(error)); })
       .finally(() => { void Promise.all([actionListener, focusListener]).then(() => api.ready()).catch(error => setFatal(message(error))); });
     return () => { alive = false; void actionListener.then(stop => stop()); void focusListener.then(stop => stop()); void lockListener.then(stop => stop()); };
@@ -553,8 +555,8 @@ function Session({reset}: {reset: () => void}) {
     </Dialog>}
 
     {modal?.type === 'update' && updates.available && <Dialog title="Update available" description={initial.canInstallUpdates
-      ? `Kopler ${updates.available.version} is available. Update now? Your work will be saved before restarting.`
-      : `Kopler ${updates.available.version} is available. Download the latest package to update this installation.`}
+      ? `${updateMessage(updates.available)} Update now? Your work will be saved before restarting.`
+      : `${updateMessage(updates.available)} Download the latest package to update this installation.`}
       onClose={() => setModal(null)} busy={busy} initialFocus={updateLaterRef}>
       <div className="dialog-footer"><button ref={updateLaterRef} disabled={busy} onClick={() => setModal(null)}>Not now</button>
         <button className="primary" disabled={busy || updates.checking} onClick={() => {
@@ -581,9 +583,14 @@ function Session({reset}: {reset: () => void}) {
         <p className="field-help">{shortcutError ?? 'Open from anywhere. If a shortcut is in use, your previous binding stays active.'}</p>
       </form>
         ) },
-        { id: 'updates', section: 'updates', title: 'Updates', keywords: 'check for updates automatically install restart download release notes version', content: (
+        { id: 'updates', section: 'updates', title: 'Updates', keywords: 'check for updates automatically github install restart download release notes version include prereleases pre-release stable unstable beta preview channel', content: (
           <UpdateSettings updates={updates} version={initial.appVersion} automatic={autoUpdateCheck} canInstall={initial.canInstallUpdates} busy={busy}
         onAutomatic={enabled => { void act(async () => { await api.autoUpdateCheck(enabled); setAutoUpdateCheck(enabled); }); }}
+        includePrereleases={includePrereleases} onPrereleases={enabled => { void act(async () => {
+          await api.includePrereleases(enabled);
+          updates.resetChannel();
+          setIncludePrereleases(enabled);
+        }); }}
         onInstall={() => { void act(async () => { await updates.install(); }); }} onError={windowError} />
         ) },
         { id: 'encryption', section: 'data', title: 'Local encryption', keywords: 'protect security password privacy recovery code lock unlock sqlcipher', content: (

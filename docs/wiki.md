@@ -196,6 +196,10 @@ When automatic update checks are enabled, Kopler checks GitHub as soon as the ap
 
 To update manually, choose **Settings → Updates → Check for updates → Install and restart**. Kopler saves pending work and verifies the update package and its signed version before installation.
 
+To try early builds, turn on **Settings → Updates → Include prereleases**. Prereleases may be unstable. This option is off by default and applies to manual checks too. If automatic checks are on, Kopler checks again when you change this setting. Otherwise, use **Check for updates**.
+
+Kopler offers the newest eligible version and asks before installing. Turn the option off to return to stable updates. You keep your installed build until a newer stable version is available, including the final release of the version you are testing.
+
 Windows/macOS installations and Linux AppImages support in-app updates. Linux DEB installations use the package download instead. Versions earlier than 0.1.2 require a one-time manual installation of a newer release to obtain the updater.
 
 Optional local encryption protects the database on disk. It does not protect your clipboard, an unlocked app or old copies of your data. Use a password manager for credentials.
